@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Pixelkantoor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink:#0d0b1a; --wall:#2a2546; --floor1:#5b4636; --floor2:#4f3c2e; --paper:#f4ecd8; --green:#5fd35f; --amber:#f0b03c; --red:#ff4d4d; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: "Consolas", "Lucida Console", monospace; font-weight: 700; color: var(--paper);
+    text-transform: uppercase; letter-spacing: 1px;
+    background-color: var(--floor1);
+    background-image:
+      linear-gradient(45deg, var(--floor2) 25%, transparent 25%, transparent 75%, var(--floor2) 75%),
+      linear-gradient(45deg, var(--floor2) 25%, transparent 25%, transparent 75%, var(--floor2) 75%);
+    background-size: 40px 40px; background-position: 0 0, 20px 20px;
+    image-rendering: pixelated;
+  }
+  header {
+    background: var(--wall); border-bottom: 8px solid var(--ink);
+    box-shadow: inset 0 -6px 0 #3b3563;
+    padding: 18px 28px 22px; display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center;
+  }
+  h1 { margin: 0; font-size: 26px; letter-spacing: 4px; text-shadow: 3px 3px 0 var(--ink); }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; }
+  .chip { background: var(--ink); padding: 6px 10px; font-size: 13px; box-shadow: 3px 3px 0 #00000080; }
+  .chip b { font-size: 16px; }
+  .chip.working b { color: var(--green); } .chip.coffee b { color: var(--amber); } .chip.waiting b { color: var(--red); }
+  .clock { margin-left: auto; font-size: 12px; opacity: .8; text-align: right; line-height: 1.6; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px; padding: 28px; }
+  .desk {
+    background: var(--ink); padding: 10px; position: relative;
+    box-shadow: 0 0 0 4px #000, 6px 6px 0 4px #00000070;
+  }
+  .desk { cursor: pointer; transition: transform .08s steps(2); }
+  .desk:hover { transform: translate(-2px, -2px); }
+  .desk:active { transform: translate(2px, 2px); }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10;
+    background: var(--ink); color: var(--paper); padding: 10px 16px; font-size: 13px; text-transform: none;
+    box-shadow: 0 0 0 4px #000, 6px 6px 0 4px #00000070; opacity: 0; transition: opacity .2s steps(3); pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+  .toast.bad { color: var(--red); }
+  .desk.waiting { animation: alarm 1s steps(2) infinite; }
+  @keyframes alarm { 0% { box-shadow: 0 0 0 4px var(--red), 6px 6px 0 4px #00000070; } 100% { box-shadow: 0 0 0 4px #000, 6px 6px 0 4px #00000070; } }
+  .scene { position: relative; container-type: inline-size; }
+  .tag {
+    position: absolute; left: 10%; top: 80%; width: 44%; padding: 0.6cqw 0;
+    background: #e8c25a; color: #2b1d0e; border: 0.9cqw solid #7a5a18; box-shadow: inset 0 -0.8cqw 0 #c49a35, 0.9cqw 0.9cqw 0 #0006;
+    font-size: clamp(7px, 3.9cqw, 13px); line-height: 1.15; text-align: center; letter-spacing: 0.5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none;
+  }
+  canvas { display: block; width: 100%; aspect-ratio: 48 / 44; image-rendering: pixelated; background: var(--wall); }
+  .plate { margin-top: 10px; background: #c58b4f; color: var(--ink); padding: 6px 8px; box-shadow: inset 0 -3px 0 #8b5a2b; }
+  .name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; }
+  .meta { font-size: 10px; opacity: .75; margin-top: 2px; text-transform: none; }
+  .status { margin-top: 8px; font-size: 11px; display: flex; gap: 8px; align-items: center; text-transform: none; }
+  .dot { width: 10px; height: 10px; flex: none; }
+  .desk.vacant { opacity: .85; }
+  .desk.vacant:hover { opacity: 1; }
+  .vacant .dot { background: #666; }
+  .working .dot { background: var(--green); } .coffee .dot { background: var(--amber); } .waiting .dot { background: var(--red); }
+  .status .when { margin-left: auto; opacity: .6; white-space: nowrap; }
+  .empty, .error { grid-column: 1 / -1; text-align: center; padding: 60px 20px; font-size: 16px; text-shadow: 2px 2px 0 var(--ink); }
+  .error { color: var(--red); }
+</style>
+</head>
+<body>
+<header>
+  <h1>▚ Pixelkantoor</h1>
+  <div class="legend">
+    <span class="chip working">⌨ typt <b id="n-working">0</b></span>
+    <span class="chip coffee">☕ koffie <b id="n-coffee">0</b></span>
+    <span class="chip waiting">✋ wacht op jou <b id="n-waiting">0</b></span>
+  </div>
+  <div class="clock"><div id="stamp">laden…</div><div id="next"></div></div>
+</header>
+<main id="office"></main>
+
+<script>
+const W = 48, H = 44, REFRESH = 5;
+const office = document.getElementById('office');
+const desks = new Map(); // id -> { el, ctx, data, look }
+let frame = 0, countdown = REFRESH;
+
+const SKIN = ['#f5d0a9', '#e8b48a', '#c98e62', '#a86f45', '#7a4b2c', '#ffe0c0'];
+const HAIR = ['#2b1d14', '#5a3a22', '#c9a14a', '#8b2f1f', '#1c1c2c', '#d9d9d9', '#6b4a8b'];
+const SHIRT = ['#3f7fd8', '#d84f6a', '#3fae7a', '#e09a2f', '#8a5cd8', '#2fb5c2', '#d8d04f', '#e06f3a'];
+function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+function lookFor(id) { const h = hash(id); return { skin: SKIN[h % SKIN.length], hair: HAIR[(h >>> 4) % HAIR.length], shirt: SHIRT[(h >>> 8) % SHIRT.length], seed: h % 97 }; }
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(v * f)))); return '#' + c.map(v => v.toString(16).padStart(2, '0')).join(''); }
+
+function draw(ctx, state, look, t) {
+  const P = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  ctx.clearRect(0, 0, W, H);
+  // muur met strepen en plint
+  P(0, 0, W, 29, '#2a2546');
+  for (let x = 2; x < W; x += 6) P(x, 0, 1, 27, '#312b52');
+  P(0, 27, W, 2, '#1d1934');
+  // klokje aan de muur
+  P(40, 3, 5, 5, '#f4ecd8'); P(42, 4, 1, 2, '#0d0b1a'); P(42, 5, 2 - (t >> 4) % 2, 1, '#0d0b1a');
+
+  if (state === 'empty') {
+    // lege stoel, dichte laptop, knipperend plusteken
+    P(15, 9, 18, 20, '#4a3b2a'); P(16, 10, 16, 18, '#5e4a34'); P(17, 22, 14, 3, '#4a3b2a');
+    if ((t >> 2) % 2) { P(23, 11, 2, 8, '#5fd35f'); P(20, 14, 8, 2, '#5fd35f'); }
+    P(2, 29, 44, 3, '#c58b4f'); P(2, 29, 44, 1, '#d9a066'); P(2, 32, 44, 1, '#8b5a2b');
+    P(4, 33, 40, 11, '#a0693a'); P(28, 36, 12, 1, '#8b5a2b'); P(28, 40, 12, 1, '#8b5a2b'); P(33, 38, 2, 1, '#e0b070');
+    P(39, 25, 5, 4, '#b5563a'); P(39, 25, 5, 1, '#cf6a4a');
+    P(38, 20, 2, 5, '#4caf50'); P(41, 18, 2, 7, '#3d8f40'); P(43, 21, 2, 4, '#4caf50');
+    P(14, 27, 20, 2, '#9aa3b5'); P(14, 27, 20, 1, '#c8d0e0');
+    P(4, 27, 4, 2, '#333'); P(5, 24, 2, 3, '#3a3a3a');
+    return;
+  }
+
+  const skin = look.skin, hair = look.hair, shirt = look.shirt, sleeve = shade(shirt, 0.82);
+  const bob = state === 'working' ? (t >> 1) % 2 : 0;
+  // stoel
+  P(15, 9, 18, 20, '#4a3b2a'); P(16, 10, 16, 18, '#5e4a34');
+  // romp en nek
+  P(16, 17, 16, 12, shirt); P(22, 15, 4, 2, shade(skin, 0.85));
+  // hoofd
+  const hy = bob;
+  P(19, 6 + hy, 10, 10, skin);
+  P(18, 5 + hy, 12, 2, hair); P(18, 7 + hy, 1, 4, hair); P(29, 7 + hy, 1, 4, hair); P(19, 4 + hy, 9, 1, hair);
+  // ogen
+  const blink = ((t + look.seed) % 46) === 0;
+  const sipping = state === 'coffee' && (t % 32) < 14;
+  if (sipping) { P(21, 11 + hy, 2, 1, '#1b1b2b'); P(25, 11 + hy, 2, 1, '#1b1b2b'); }
+  else if (blink) { P(21, 11 + hy, 2, 1, '#1b1b2b'); P(25, 11 + hy, 2, 1, '#1b1b2b'); }
+  else if (state === 'working') { P(21, 11 + hy, 2, 2, '#1b1b2b'); P(25, 11 + hy, 2, 2, '#1b1b2b'); }
+  else { P(21, 10 + hy, 2, 2, '#1b1b2b'); P(25, 10 + hy, 2, 2, '#1b1b2b'); }
+  // mond
+  if (state === 'waiting') P(23, 13, 2, 2, '#5a1f1f');
+  else if (!sipping) P(23, 14 + hy, 2, 1, '#8a3b3b');
+  // blos
+  P(20, 13 + hy, 1, 1, shade(skin, 0.88)); P(27, 13 + hy, 1, 1, shade(skin, 0.88));
+
+  // linkerarm: altijd bij het bureau
+  const tapL = state === 'working' ? (t % 2) : 0, tapR = state === 'working' ? ((t + 1) % 2) : 0;
+  P(13, 18, 3, 10, sleeve); P(12, 27 - tapL, 3, 2, skin);
+
+  // bureau
+  P(2, 29, 44, 3, '#c58b4f'); P(2, 29, 44, 1, '#d9a066'); P(2, 32, 44, 1, '#8b5a2b');
+  P(4, 33, 40, 11, '#a0693a'); P(28, 36, 12, 1, '#8b5a2b'); P(28, 40, 12, 1, '#8b5a2b'); P(33, 38, 2, 1, '#e0b070');
+  // plant
+  P(39, 25, 5, 4, '#b5563a'); P(39, 25, 5, 1, '#cf6a4a');
+  P(38, 20, 2, 5, '#4caf50'); P(41, 18, 2, 7, '#3d8f40'); P(43, 21, 2, 4, '#4caf50');
+  // statuslampje
+  const lamp = { working: '#5fd35f', coffee: '#f0b03c', waiting: '#ff4d4d' }[state];
+  P(4, 27, 4, 2, '#333'); P(5, 24, 2, 3, (state === 'coffee' || (t >> 1) % 2) ? lamp : '#3a3a3a');
+
+  if (state === 'coffee') {
+    // laptop dicht
+    P(14, 27, 20, 2, '#9aa3b5'); P(14, 27, 20, 1, '#c8d0e0');
+    // rechterarm met mok
+    if (sipping) {
+      P(31, 16, 3, 5, sleeve); P(29, 13, 3, 4, skin);
+      P(24, 12, 5, 5, '#f2f2f2'); P(24, 12, 5, 1, '#5b3a1e'); P(23, 13, 1, 3, '#f2f2f2');
+    } else {
+      P(32, 18, 3, 8, sleeve); P(31, 25, 3, 3, skin);
+      P(33, 23, 5, 6, '#f2f2f2'); P(33, 23, 5, 1, '#5b3a1e'); P(38, 24, 1, 3, '#f2f2f2');
+      // stoom
+      for (let i = 0; i < 3; i++) {
+        const sy = 21 - ((t + i * 3) % 8), sx = 34 + i + ((t + i) >> 1) % 2;
+        if (sy > 13) P(sx, sy, 1, 1, '#d8d8e8');
+      }
+    }
+  } else {
+    // laptop open (achterkant van het scherm)
+    P(15, 19, 18, 10, '#9aa3b5'); P(15, 19, 18, 1, '#c8d0e0'); P(13, 29, 22, 1, '#6b7385');
+    const glow = state === 'working' ? ((t >> 2) % 2 ? '#ffd27a' : '#fff4c8') : '#d0d6e2';
+    P(23, 23, 2, 2, glow);
+    if (state === 'working') {
+      P(32, 18, 3, 10, sleeve); P(33, 27 - tapR, 3, 2, skin);
+      // toetsaanslagen
+      if (t % 3 === 0) P(11 + (t % 2) * 23, 25, 1, 1, '#fff4c8');
+      // code die uit de laptop opstijgt
+      for (let i = 0; i < 3; i++) {
+        const cy = 18 - ((t + i * 4) % 12), cx = 10 + i * 13 + (i === 1 ? 24 : 0) % 30;
+        if (cy > 7) P(cx % 46, cy, 2, 1, ['#5fd35f', '#7fc8ff', '#f0b03c'][i]);
+      }
+    } else {
+      // hand omhoog, zwaaiend
+      const wave = (t >> 1) % 2;
+      P(32, 10, 3, 9, sleeve); P(32 + wave, 5, 4, 5, skin); P(32 + wave, 4, 1, 2, skin); P(35 + wave, 4, 1, 2, skin);
+      // tekstballon met uitroepteken
+      const by = (t >> 2) % 2;
+      P(5, 1 + by, 11, 10, '#0d0b1a'); P(6, 2 + by, 9, 8, '#ffffff'); P(14, 9 + by, 3, 2, '#ffffff'); P(16, 10 + by, 2, 1, '#0d0b1a');
+      P(9, 3 + by, 3, 4, '#ff4d4d'); P(9, 8 + by, 3, 1, '#ff4d4d');
+    }
+  }
+}
+
+function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return `${h}u ${m % 60}m`;
+}
+
+// Korte naam voor het bordje op het bureau: eerste woorden zonder vulwoorden, max ~14 tekens.
+const FILLER = new Set(['for', 'the', 'and', 'of', 'a', 'an', 'to', 'in', 'on', 'with', 'voor', 'de', 'het', 'een', 'en', 'van', 'met', 'op']);
+function shortName(name) {
+  const words = String(name || '').split(/\s+/).filter(w => w && !FILLER.has(w.toLowerCase()));
+  let out = '';
+  for (const w of words) {
+    const next = out ? `${out} ${w}` : w;
+    if (out && next.length > 14) break;
+    out = next;
+  }
+  return out || '?';
+}
+
+// De lege plek: een klik opent een nieuwe Claude Code-sessie in Documenten.
+const EMPTY_ID = '__empty__';
+function emptyDesk() {
+  let d = desks.get(EMPTY_ID);
+  if (d) return d;
+  const el = document.createElement('section');
+  el.className = 'desk vacant';
+  el.innerHTML = `<div class="scene"><canvas width="${W}" height="${H}"></canvas><div class="tag">Vrij</div></div>
+    <div class="plate"><div class="name">Lege plek</div><div class="meta">Documents</div></div>
+    <div class="status"><span class="dot"></span><span class="txt">klik voor een nieuwe sessie</span></div>`;
+  d = { el, ctx: el.querySelector('canvas').getContext('2d'), look: lookFor(EMPTY_ID), data: { state: 'empty' } };
+  el.addEventListener('click', newSession);
+  desks.set(EMPTY_ID, d);
+  return d;
+}
+
+let starting = false;
+async function newSession() {
+  if (DEMO) return toast('In de demo opent er niets.');
+  if (starting) return;
+  starting = true;
+  try {
+    const r = await fetch('/api/new', { method: 'POST', headers: { 'x-pixelkantoor': '1' } });
+    const res = await r.json();
+    if (res.ok) toast('Nieuwe sessie start in Windows Terminal (Documents). Het poppetje verschijnt zodra hij draait.');
+    else toast(`Kon geen sessie starten${res.error ? ': ' + res.error : ''}.`, true);
+  } catch { toast('Server niet bereikbaar.', true); }
+  setTimeout(() => { starting = false; refresh(); }, 4000);
+}
+
+let toastTimer;
+function toast(text, bad) {
+  let el = document.querySelector('.toast');
+  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); }
+  el.textContent = text;
+  el.classList.toggle('bad', !!bad);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+async function focusDesk(d) {
+  if (DEMO || !d.data) return toast('In de demo opent er niets.');
+  try {
+    const r = await fetch(`/api/focus?pid=${d.data.pid}`, { method: 'POST', headers: { 'x-pixelkantoor': '1' } });
+    const res = await r.json();
+    if (res.ok) toast(res.tab && res.tab.startsWith('tabblad gekozen')
+      ? `Naar voren: ${res.title} (${res.tab}).`
+      : `Naar voren: ${res.title}. Het terminaltabblad kies je daar zelf.`);
+    else toast(`Kon het venster niet naar voren halen${res.error ? ': ' + res.error : ''}.`, true);
+  } catch { toast('Server niet bereikbaar.', true); }
+}
+
+const STATE_TEXT = { working: 'typt', coffee: 'drinkt koffie', waiting: 'wacht op jou' };
+
+function render(data) {
+  const seen = new Set();
+  office.querySelector('.empty, .error')?.remove();
+  for (const s of data.sessions) {
+    seen.add(s.id);
+    let d = desks.get(s.id);
+    if (!d) {
+      d = {};
+      const el = document.createElement('section');
+      el.className = 'desk';
+      el.innerHTML = `<div class="scene"><canvas width="${W}" height="${H}"></canvas><div class="tag"></div></div>
+        <div class="plate"><div class="name"></div><div class="meta"></div></div>
+        <div class="status"><span class="dot"></span><span class="txt"></span><span class="when"></span></div>`;
+      el.addEventListener('click', () => focusDesk(d));
+      office.appendChild(el);
+      Object.assign(d, { el, ctx: el.querySelector('canvas').getContext('2d'), look: lookFor(s.id) });
+      desks.set(s.id, d);
+    }
+    d.data = s;
+    d.el.className = 'desk ' + s.state;
+    d.el.querySelector('.name').textContent = s.name;
+    d.el.querySelector('.tag').textContent = shortName(s.name);
+    d.el.querySelector('.meta').textContent = `${s.folder || '?'} · pid ${s.pid}`;
+    d.el.querySelector('.txt').textContent = `${STATE_TEXT[s.state]} · ${s.detail}`;
+    d.el.querySelector('.when').textContent = ago(data.now - s.since);
+    d.el.title = s.lastText ? `Laatste bericht:\n${s.lastText}` : s.name;
+  }
+  for (const [id, d] of desks) if (id !== EMPTY_ID && !seen.has(id)) { d.el.remove(); desks.delete(id); }
+  if (!data.sessions.length) office.insertAdjacentHTML('beforeend', '<div class="empty">Niemand op kantoor. Klik op de lege plek voor een nieuwe sessie.</div>');
+  office.appendChild(emptyDesk().el); // altijd achteraan
+  const n = { working: 0, coffee: 0, waiting: 0 };
+  for (const s of data.sessions) n[s.state]++;
+  for (const k in n) document.getElementById('n-' + k).textContent = n[k];
+  document.title = (n.waiting ? `(${n.waiting} ✋) ` : '') + 'Pixelkantoor';
+  document.getElementById('stamp').textContent = 'ververst ' + new Date(data.now).toLocaleTimeString('nl-NL');
+}
+
+const DEMO = new URLSearchParams(location.search).has('demo');
+async function refresh() {
+  countdown = REFRESH;
+  if (DEMO) {
+    const now = Date.now();
+    return render({ now, sessions: [
+      { id: 'demo-a', pid: 1, name: 'Voorbeeld: typt', folder: 'demo', state: 'working', detail: 'bezig met Bash', since: now - 42e3 },
+      { id: 'demo-b', pid: 2, name: 'Voorbeeld: koffie', folder: 'demo', state: 'coffee', detail: 'klaar', since: now - 6e5 },
+      { id: 'demo-c', pid: 3, name: 'Voorbeeld: wacht', folder: 'demo', state: 'waiting', detail: 'stelt je een vraag', since: now - 9e4 },
+    ] });
+  }
+  try {
+    const r = await fetch('/api/sessions', { cache: 'no-store' });
+    render(await r.json());
+  } catch (e) {
+    office.querySelector('.empty, .error')?.remove();
+    office.insertAdjacentHTML('afterbegin', '<div class="error">Server niet bereikbaar. Draait node server.mjs nog?</div>');
+  }
+}
+
+setInterval(() => { frame++; for (const d of desks.values()) { try { draw(d.ctx, d.data.state, d.look, frame); } catch (e) { console.error(e); } } }, 160);
+setInterval(() => { countdown = Math.max(0, countdown - 1); document.getElementById('next').textContent = `volgende over ${countdown}s`; }, 1000);
+setInterval(refresh, REFRESH * 1000);
+refresh();
+</script>
+</body>
+</html>

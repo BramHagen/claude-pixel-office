@@ -1,0 +1,79 @@
+# Pixelkantoor voor Claude Code
+
+*A pixel-art office that shows your running Claude Code sessions as little characters at their desks. The interface is in Dutch.*
+
+Elke Claude Code-sessie die op je computer draait, krijgt een bureau met een poppetje:
+
+- **Typt** als de sessie aan het werk is.
+- **Drinkt koffie** en loopt rond als de sessie klaar is.
+- **Steekt zijn hand op** als de sessie op jou wacht (een vraag of toestemming).
+
+Er zijn twee versies:
+
+- **2D** op `http://localhost:4777/`: één pagina met pixelbureaus.
+- **3D** op `http://localhost:4777/3d/`: een voxelkantoor (three.js) met keuken, zithoek en spelletjes.
+
+Het pixelkantoor **leest alleen**. Het verandert niets aan je sessies of transcripten en schrijft alleen in zijn eigen map `data/`.
+
+## Wat je nodig hebt
+
+- Windows (het focussen van terminals en het openen van een nieuwe sessie gebruiken PowerShell en Windows Terminal).
+- [Node.js](https://nodejs.org/) 18 of nieuwer. Er zijn geen npm-pakketten nodig.
+- [Claude Code](https://claude.com/claude-code).
+- Optioneel: de [GitHub CLI](https://cli.github.com/) (`gh`), ingelogd, voor de PR-lampjes en het aquarium.
+
+## Starten
+
+```sh
+node server.mjs
+```
+
+Open daarna `http://localhost:4777/3d/`.
+
+Of dubbelklik op `start.vbs`. Die start de server onzichtbaar en opent de pagina. Geef `/3d/` mee als argument voor de 3D-versie (handig in een snelkoppeling). `stop.cmd` stopt de server weer.
+
+De server luistert alleen op `127.0.0.1`. Een andere poort kies je met de omgevingsvariabele `PORT`.
+
+### Je echte limieten (optioneel)
+
+Claude Code geeft je 5-uurs- en weeklimiet alleen door aan een statusregel. Wil je die in het kantoor zien, zet dit dan in `~/.claude/settings.json`:
+
+```json
+"statusLine": { "type": "command", "command": "node C:/pad/naar/claude-pixel-office/statusline.mjs" }
+```
+
+De statusregel toont de limieten onderaan je terminal en bewaart ze in `data/limits.json`. Zonder statusregel schat het kantoor je verbruik uit de transcripten.
+
+## Waar de gegevens vandaan komen
+
+| Wat | Bron |
+|---|---|
+| Sessies en hun status | `~/.claude/sessions/*.json` |
+| Wat een sessie doet, vragen, context | de transcripten in `~/.claude/projects/` |
+| Branch, niet-gecommitte bestanden | `git status` en `git log` in de map van de sessie |
+| PR-status en checks | `gh pr view` |
+| Aquarium: je gemergde PR's van deze week | `gh pr list --author @me --state merged` |
+| Commitboom: je commits van vandaag | `git log --all --author=<jouw e-mail>` |
+| Limieten | `data/limits.json` (van de statusregel) |
+
+Alles wat het kantoor zelf bijhoudt (een dagboek per dag, de repo's die het zag, je limieten) staat in `data/`. Die map gaat niet mee in git.
+
+## In het 3D-kantoor
+
+- **Klik op een poppetje:** met pauze loop je met hem mee in de eerste persoon; aan het werk kijk je mee op zijn scherm.
+- **Klik op een bureau:** brengt de terminal van die sessie naar voren. Het lege bureau met de groene plus opent een nieuwe sessie.
+- **Klik op het whiteboard, de klok, de posters, het prijzenbord of het dartbord:** zoomt in. Terug met Esc.
+- **Instellingen:** zet elk onderdeel aan of uit en kies per repo een hoofddeksel en shirtkleur.
+- **Legenda:** op het prikbord staat wat alle lampjes, briefjes en tekens betekenen.
+
+In de pauze drinken de poppetjes koffie, kletsen ze, spelen ze pingpong, pool en darts, aaien ze de kat en gooien ze papieren vliegtuigjes. Wordt een PR gemerged, dan komt de pizzabezorger. Zit je limiet op 100%, dan begint de brandoefening.
+
+### Testlinks
+
+Voor het uitproberen zonder echte sessies: `/3d/?demo`. Daarnaast onder meer `?pongnow`, `?poolnow`, `?dartsnow`, `?pizzanow`, `?planenow`, `?catnow=pet`, `?drill`, `?tv`, `?debug` en `?focus=aquarium`.
+
+## Licentie
+
+MIT, zie [LICENSE](LICENSE). three.js staat in `3d/vendor/` met zijn eigen MIT-licentie.
+
+Het AdCalls-logo en de naam AdCalls op het neonbord zijn van AdCalls en vallen niet onder deze licentie.

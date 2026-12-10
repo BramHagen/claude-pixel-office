@@ -1,0 +1,8 @@
+# eigen gegevens van het kantoor: dagboek, repo's, limieten, foutlog
+data/
+
+# oude lokale backups
+versie-*/
+
+node_modules/
+*.log

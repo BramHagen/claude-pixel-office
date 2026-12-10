@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Pixelkantoor 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+// foutmelder: toont een fout bij het laden op het scherm en stuurt hem naar de server (data/client-errors.log)
+(function () {
+  var seen = {}, count = 0;
+  function report(msg) {
+    var key = String(msg).split('\n')[0];
+    if (seen[key] || count >= 5) return; // elke fout één keer, hooguit vijf per keer laden
+    seen[key] = true; count++;
+    try { fetch('/api/clientlog', { method: 'POST', headers: { 'x-pixelkantoor': '1', 'content-type': 'text/plain' }, body: String(msg).slice(0, 4000) }); } catch (e) {}
+    var d = document.getElementById('pk-err') || Object.assign(document.createElement('pre'), { id: 'pk-err' });
+    d.style.cssText = 'position:fixed;left:16px;top:16px;right:16px;z-index:99;margin:0;background:#b01818;color:#fff;font:12px Consolas,monospace;padding:10px;white-space:pre-wrap;max-height:40vh;overflow:auto';
+    d.textContent = 'Fout in het pixelkantoor: ' + msg;
+    (document.body || document.documentElement).appendChild(d);
+  }
+  addEventListener('error', function (e) { if (e.message) report(e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || '') + '\n' + ((e.error && e.error.stack) || '')); });
+  addEventListener('unhandledrejection', function (e) { report('promise: ' + ((e.reason && e.reason.stack) || e.reason)); });
+})();
+</script>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<style>
+  :root {
+    --void: #17132b; --wall: #2a2546; --wall-deep: #1d1934; --ink: #0d0b1a; --paper: #f4ecd8;
+    --oak: #c58b4f; --oak-dark: #8b5a2b; --brass: #e8c25a;
+    --green: #5fd35f; --amber: #f0b03c; --red: #ff4d4d;
+    --px: 0 0 0 3px #000, 5px 5px 0 3px #0008;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--void); color: var(--paper);
+    font-family: "Consolas", "Lucida Console", monospace; font-size: 13px; }
+  #c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; outline: none; }
+  body.pixels #c { image-rendering: pixelated; }
+  body.hovering #c { cursor: pointer; }
+
+  /* naamkaartjes boven de poppetjes */
+  #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .label { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; will-change: transform; transition: opacity .3s; }
+  .label .tag { display: flex; align-items: center; gap: 5px; padding: 2px 6px 3px; background: #0d0b1ad9; font-size: 11px; font-weight: 700;
+    white-space: nowrap; box-shadow: 0 0 0 2px #000; }
+  .label .tag i { width: 7px; height: 7px; display: block; }
+  .label.hot .tag { background: var(--paper); color: var(--ink); }
+  .label.gone { opacity: 0; }
+  /* tekstballonnen in een eigen laag boven alles, zodat geen naamkaartje of paneel ze bedekt */
+  #bubbles { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+  .bubble { position: absolute; left: 0; top: 0; will-change: transform; padding: 4px 8px; background: var(--paper); color: var(--ink); font-weight: 700; font-size: 12px;
+    box-shadow: 0 0 0 2px #000; white-space: nowrap; }
+  .bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 6px; height: 6px; background: inherit; box-shadow: 2px 2px 0 0 #000; transform: translateX(-50%); }
+  .bubble.alert { background: var(--red); color: #fff; font-size: 16px; padding: 2px 9px; animation: hop .7s steps(2) infinite; }
+  .bubble[hidden] { display: none; }
+  .bubble.cat { font-size: 10px; padding: 2px 6px; opacity: .85; }
+  .bubble.ring { font-size: 10px; padding: 2px 6px; background: var(--amber); animation: shake .15s steps(2) infinite; }
+  @keyframes shake { 50% { translate: 2px 0; } }
+  /* 'translate' i.p.v. 'transform', anders overschrijft het hupje de plek van de ballon */
+  @keyframes hop { 50% { translate: 0 -3px; } }
+
+  /* het bordje linksboven */
+  .sign { position: fixed; left: 18px; bottom: 16px; background: var(--wall); padding: 12px 14px 12px; box-shadow: var(--px); max-width: calc(100vw - 36px); }
+  .sign h1 { margin: 0 0 10px; font-size: 20px; letter-spacing: 1px; text-shadow: 2px 2px 0 var(--ink); display: flex; align-items: baseline; gap: 10px; }
+  .sign h1 small { font-size: 11px; color: var(--brass); letter-spacing: 0; text-shadow: none; }
+  .counts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .count { display: flex; align-items: center; gap: 6px; background: var(--ink); padding: 5px 8px; }
+  .count i { width: 8px; height: 8px; display: block; }
+  .count b { font-size: 15px; }
+  .count.working b { color: var(--green); } .count.coffee b { color: var(--amber); } .count.waiting b { color: var(--red); }
+  .count.waiting.on { animation: flash 1s steps(2) infinite; }
+  @keyframes flash { 50% { background: #4a1020; } }
+  .meta { margin-top: 9px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: #c9bfa8; font-size: 11px; }
+  .meta .stamp { margin-right: auto; }
+  button, .btn { font: inherit; font-size: 11px; font-weight: 700; color: var(--paper); background: var(--wall-deep); border: 0; padding: 4px 8px;
+    box-shadow: 0 0 0 2px #000; cursor: pointer; text-decoration: none; }
+  button:hover, .btn:hover { background: var(--ink); }
+  button:focus-visible, .btn:focus-visible, .row:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--brass); color: var(--ink); }
+
+  /* personeelslijst rechts */
+  #roster { position: fixed; right: 18px; top: 16px; width: 300px; max-height: calc(100vh - 32px); display: flex; flex-direction: column;
+    background: var(--wall); box-shadow: var(--px); }
+  #roster header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; }
+  #roster h2 { margin: 0; font-size: 13px; }
+  #roster .list { overflow-y: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+  #roster.closed .list { display: none; }
+  .row { all: unset; display: grid; grid-template-columns: 10px 1fr auto; gap: 3px 8px; align-items: center; padding: 7px 8px; background: var(--ink); cursor: pointer; }
+  .row:hover, .row.hot { background: #000; box-shadow: 0 0 0 2px var(--brass); }
+  .row i { width: 8px; height: 8px; display: block; }
+  .row .n { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .t { grid-column: 2 / 4; color: #c9bfa8; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .s { color: #8f8670; font-size: 11px; }
+  .row.new { color: var(--green); }
+  .row.new .t { color: #9fd89f; }
+
+  /* infokaart bij aanwijzen */
+  .card { position: fixed; z-index: 5; width: 300px; padding: 10px 12px; background: var(--paper); color: var(--ink); box-shadow: var(--px); pointer-events: none; }
+  .card[hidden] { display: none; }
+  .card .n { font-weight: 700; font-size: 14px; margin-bottom: 2px; }
+  .card .m { font-size: 11px; color: #6b5a40; margin-bottom: 8px; }
+  .card .st { display: flex; gap: 6px; align-items: center; font-weight: 700; }
+  .card .st i { width: 9px; height: 9px; display: block; flex: none; box-shadow: 0 0 0 1px #000; }
+  .card .act { margin-top: 3px; font-size: 12px; }
+  .card .q { margin-top: 8px; padding-top: 8px; border-top: 2px dashed #c9b993; font-size: 11px; line-height: 1.45; color: #3b3020;
+    display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .hint { margin-top: 8px; font-size: 11px; color: #8b5a2b; font-weight: 700; }
+
+  /* ingezoomd op whiteboard of klok */
+  body.focused #labels, body.focused #bubbles, body.focused #roster, body.focused .card { display: none; }
+  /* meelopen in de eerste persoon: naamkaartjes van de anderen blijven, lijst en kaart niet */
+  body.fp #roster, body.fp .card { display: none; }
+  body.fp #c { cursor: grab; }
+  .fade { position: fixed; inset: 0; z-index: 9; background: var(--void); opacity: 0; pointer-events: none; transition: opacity .25s steps(4); }
+  .fade.on { opacity: 1; }
+  .subtitle { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 6; max-width: min(720px, calc(100vw - 40px));
+    background: #0d0b1ae6; padding: 8px 14px; font-size: 16px; font-weight: 700; box-shadow: 0 0 0 2px #000; text-align: center; }
+  .subtitle[hidden] { display: none; }
+  .focusbar b { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+  .focusbar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 12px;
+    background: var(--ink); padding: 8px 10px 8px 14px; box-shadow: var(--px); white-space: nowrap; }
+  .focusbar[hidden] { display: none; }
+  .focusbar b { font-size: 13px; }
+  .focusbar .esc { color: #8f8670; font-size: 11px; }
+  .clock-panel { position: fixed; right: 7vw; top: 50%; transform: translateY(-50%); z-index: 6; width: min(440px, 42vw);
+    max-height: calc(100vh - 140px); display: flex; flex-direction: column; background: var(--wall); padding: 18px 20px; box-shadow: var(--px); }
+  .clock-panel[hidden] { display: none; }
+  .clock-panel .big { font-size: 58px; font-weight: 700; letter-spacing: 2px; line-height: 1; text-shadow: 3px 3px 0 var(--ink); font-variant-numeric: tabular-nums; }
+  .clock-panel .date { margin-top: 8px; font-size: 15px; color: var(--brass); }
+  .clock-panel .refresh { margin-top: 6px; font-size: 12px; color: #c9bfa8; }
+  .clock-panel h3 { margin: 18px 0 8px; font-size: 13px; }
+  .clock-panel .list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .clock-panel { overflow-y: auto; }
+  .clock-panel .list { overflow: visible; }
+  .tl { display: flex; flex-direction: column; gap: 5px; }
+  .tl-row { display: grid; grid-template-columns: 112px 1fr; gap: 8px; align-items: center; font-size: 11px; }
+  .tl-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #c9bfa8; }
+  .tl-bar { position: relative; height: 10px; background: var(--ink); box-shadow: 0 0 0 1px #000; }
+  .tl-bar i { position: absolute; top: 0; bottom: 0; }
+  .tl-axis { display: flex; justify-content: space-between; margin-left: 120px; font-size: 10px; color: #8f8670; }
+  .legend ul { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 1.45; color: #e8e2d0; }
+  .legend li { position: relative; padding-left: 20px; }
+  .legend .sw { position: absolute; left: 0; top: 3px; width: 11px; height: 11px; box-shadow: 0 0 0 1px #000; }
+  .legend .tag-ex { display: inline-block; margin-right: 6px; padding: 0 6px; background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: 0 0 0 1px #000; }
+  .legend .tag-ex.alert { background: var(--red); color: #fff; }
+  .legend li:has(.tag-ex:first-child) { padding-left: 0; }
+  .legend { width: min(520px, 46vw); }
+  #token-body p { margin: 8px 0; }
+  .lim { margin-top: 14px; }
+  .lim-top { display: flex; justify-content: space-between; font-size: 13px; }
+  .lim-bar { height: 14px; margin-top: 5px; background: var(--ink); box-shadow: 0 0 0 1px #000; }
+  .lim-bar i { display: block; height: 100%; }
+  #token-body .cp-row { margin-top: 6px; }
+  .coat-body { margin-top: 12px; display: flex; flex-direction: column; gap: 3px; font-size: 11px; }
+  .coat-body h3 { margin: 4px 0 6px; }
+  .coat-body .ln { white-space: pre-wrap; word-break: break-word; color: #e8e2d0; }
+  .coat-body .ln.user { background: var(--ink); padding: 3px 6px; }
+  .coat-body .ln.tool { color: var(--green); }
+  .coat-body .ln.result { color: #8f8aa8; }
+  .card .x { margin-top: 6px; font-size: 11px; color: #4a3b20; line-height: 1.5; }
+  .cp-row { display: grid; grid-template-columns: 10px 1fr; gap: 2px 8px; align-items: center; background: var(--ink); padding: 7px 9px; }
+  .cp-row i { width: 8px; height: 8px; display: block; }
+  .cp-row b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp-row span { grid-column: 2; font-size: 11px; color: #c9bfa8; }
+  @media (max-width: 760px) {
+    .clock-panel { right: 12px; left: 12px; top: auto; bottom: 70px; transform: none; width: auto; max-height: 45vh; }
+    .clock-panel .big { font-size: 40px; }
+  }
+
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 10; max-width: calc(100vw - 40px);
+    background: var(--ink); padding: 10px 16px; box-shadow: var(--px); opacity: 0; transition: opacity .2s steps(3); pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .toast.bad { color: var(--red); }
+  .banner { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: var(--red); color: #fff; font-weight: 700; padding: 8px 14px; box-shadow: var(--px); }
+  .banner[hidden] { display: none; }
+
+
+  /* instellingenmenu linksonder */
+  .settings { position: fixed; left: 18px; z-index: 7; width: 420px; max-width: calc(100vw - 36px); overflow-y: auto; overscroll-behavior: contain;
+    background: var(--wall); box-shadow: var(--px); padding: 0 12px 12px; }
+  .settings[hidden] { display: none; }
+  .settings header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 12px 0 8px; background: var(--wall); }
+  .settings h2 { margin: 0; font-size: 15px; text-shadow: 2px 2px 0 var(--ink); }
+  .set-note { margin: 0 0 6px; font-size: 11px; color: #c9bfa8; line-height: 1.4; }
+  .set-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 6px; }
+  .set-head h3 { margin: 0; font-size: 12px; color: var(--brass); letter-spacing: .5px; }
+  .set-all { font-size: 10px; padding: 2px 6px; }
+  .set-row { display: flex; align-items: center; gap: 10px; padding: 5px 8px; margin-bottom: 2px; background: var(--ink); cursor: pointer; }
+  .set-row:hover { box-shadow: 0 0 0 2px var(--brass); }
+  .set-row.blocked { opacity: .45; cursor: not-allowed; }
+  .set-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+  .set-text b { font-size: 12px; }
+  .set-text small { font-size: 10px; color: #8f8670; }
+  .set-row input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; width: 14px; height: 14px; margin: 0;
+    background: var(--wall-deep); box-shadow: 0 0 0 2px #000; cursor: inherit; }
+  .set-row input[type="checkbox"]:checked { background: var(--green); box-shadow: inset 0 0 0 3px var(--ink), 0 0 0 2px #000; }
+  .set-row input:focus-visible, .settings select:focus-visible, .settings input[type="color"]:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  .settings select { font: inherit; font-size: 11px; color: var(--paper); background: var(--wall-deep); border: 0; padding: 3px 4px; box-shadow: 0 0 0 2px #000; max-width: 150px; }
+  .repo-list { display: flex; flex-direction: column; gap: 4px; }
+  .repo-row { display: grid; grid-template-columns: 1fr 140px 30px 30px 24px; gap: 8px; align-items: center; padding: 5px 8px; background: var(--ink); }
+  .repo-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .repo-name i { flex: none; width: 7px; height: 7px; display: block; box-shadow: 0 0 0 1px #000; }
+  .repo-row select { width: 100%; max-width: none; }
+  .repo-cols { background: none; padding: 0 8px; font-size: 10px; color: #8f8670; }
+  .settings input[type="color"] { width: 24px; height: 20px; padding: 0; border: 0; background: none; box-shadow: 0 0 0 2px #000; cursor: pointer; }
+  .settings input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  .settings input[type="color"]::-webkit-color-swatch { border: 0; }
+  .settings input[type="color"].auto { opacity: .4; }
+  .repo-reset { padding: 2px 0; font-size: 12px; }
+  .set-foot { margin-top: 14px; display: flex; justify-content: flex-end; }
+  body.focused .settings { display: none; }
+
+  @media (max-width: 760px) {
+    #roster { top: auto; bottom: 12px; right: 12px; left: 12px; width: auto; max-height: 40vh; }
+    .sign { left: 12px; top: 12px; bottom: auto; } /* op een smal scherm staat de lijst al onderaan */
+  }
+  @media (prefers-reduced-motion: reduce) { .bubble.alert, .count.waiting.on { animation: none; } }
+</style>
+</head>
+<body class="pixels">
+<canvas id="c" tabindex="-1" aria-label="Het kantoor met je Claude Code-sessies"></canvas>
+<div id="labels"></div>
+<div id="bubbles"></div>
+
+<div class="sign">
+  <h1>Pixelkantoor <small>3D</small></h1>
+  <div class="counts">
+    <span class="count working"><i style="background:var(--green)"></i>typt <b id="n-working">0</b></span>
+    <span class="count coffee"><i style="background:var(--amber)"></i>pauze <b id="n-coffee">0</b></span>
+    <span class="count waiting"><i style="background:var(--red)"></i>wacht op jou <b id="n-waiting">0</b></span>
+  </div>
+  <div class="meta">
+    <span class="stamp" id="stamp">laden…</span>
+    <button id="btn-settings" aria-expanded="false" aria-pressed="false" aria-controls="settings" title="Alles aan of uit zetten, en hoofddeksels per repo">Instellingen</button>
+    <button id="btn-view" title="Zet de camera terug">Beeld terug</button>
+    <a class="btn" href="/" title="Naar de platte versie">2D</a>
+  </div>
+</div>
+
+<div class="settings" id="settings" role="dialog" aria-label="Instellingen" hidden>
+  <header><h2>Instellingen</h2><button type="button" class="set-close">Sluiten</button></header>
+  <p class="set-note">Wordt bewaard in deze browser. Wijzigingen zie je meteen.</p>
+  <div class="set-body"></div>
+</div>
+
+<aside id="roster">
+  <header><h2 id="roster-title">Op kantoor</h2><button id="btn-roster" aria-expanded="true">Inklappen</button></header>
+  <div class="list" id="list"></div>
+</aside>
+
+<div class="card" id="card" hidden></div>
+<div class="clock-panel" id="clock-panel" hidden>
+  <div class="big" id="cp-time"></div>
+  <div class="date" id="cp-date"></div>
+  <div class="refresh" id="cp-refresh"></div>
+  <h3>Je werkdag</h3>
+  <div class="tl" id="cp-day"></div>
+  <div class="refresh" id="cp-wait"></div>
+  <h3>Wie is er sinds wanneer</h3>
+  <div class="list" id="cp-list"></div>
+</div>
+<div class="clock-panel" id="token-panel" hidden><div id="token-body"></div></div>
+<div class="clock-panel" id="coat-panel" hidden>
+  <h3 style="margin-top:0">Vandaag naar huis</h3>
+  <div class="list" id="coat-list"></div>
+  <div class="coat-body" id="coat-body"></div>
+</div>
+<div class="clock-panel legend" id="legend-panel" hidden>
+  <h3 style="margin-top:0">Op het bureau</h3>
+  <ul>
+    <li><span class="sw" style="background:var(--green)"></span><b>Statuslampje</b> (linksachter): groen knippert = typt, amber = pauze, rood knippert = wacht op jou, uit = vrije plek.</li>
+    <li><span class="sw" style="background:#9aa3b5"></span><b>Laptop</b>: open met een gloeiend logo = aan het werk; dicht = pauze.</li>
+    <li><span class="sw" style="background:#a970ff"></span><b>PR-lampje</b> (voorkant, naast het naambordje): groen = checks groen, amber knippert = checks lopen, rood = checks falen, paars = gemerged, lichtgrijs = concept, donkergrijs = gesloten, uit = geen PR. Klik erop om de PR te openen.</li>
+    <li><span class="sw" style="background:var(--brass)"></span><b>Naambordje</b> (voorkant): de korte naam van de sessie.</li>
+    <li><span class="sw" style="background:#f4f4ee"></span><b>Papierstapel</b> (linksvoor): hoe vol de context is, één vel per 50k tokens. Bij compacten vliegen de vellen weg.</li>
+    <li><span class="sw" style="background:#fff176"></span><b>Bakje met gele briefjes</b> (linksachter): bestanden die nog niet gecommit zijn, één briefje per bestand (max. 10).</li>
+    <li><span class="sw" style="background:#ff8a00"></span><b>Oranje lampje op het bakje</b>: er staan al meer dan 2 uur wijzigingen zonder commit.</li>
+    <li><span class="sw" style="background:#2a2a36"></span><b>Telefoon</b> (rechtsvoor): rinkelt als iemand al meer dan 5 minuten op je wacht.</li>
+    <li><span class="sw" style="background:#2a2a34"></span><b>Serverkastje</b> naast het bureau, met knipperende lampjes: er draait een achtergrondtaak.</li>
+    <li><span class="sw" style="background:var(--green)"></span><b>Groene plus</b> boven een bureau: vrije plek. Klik erop voor een nieuwe sessie.</li>
+    <li><span class="sw" style="background:var(--red)"></span><b>Rode ring</b> op de vloer: deze agent wacht op jou.</li>
+  </ul>
+  <h3>Boven de poppetjes</h3>
+  <ul>
+    <li><span class="tag-ex alert">!</span>Wacht op jou. <span class="tag-ex alert">! 1e</span> wacht het langst, dan 2e, enzovoort.</li>
+    <li><span class="tag-ex alert">?</span>Vastgelopen: 3 of meer fouten op rij, of een tool die al een half uur loopt. Het poppetje krabt dan op zijn hoofd.</li>
+    <li><span class="tag-ex">zzz</span>Doet een dutje: al meer dan een uur pauze.</li>
+    <li><span class="tag-ex">rrring!</span>Bij de telefoon: wacht al meer dan 5 minuten.</li>
+    <li><span class="tag-ex">tekst</span>Een praatje, advies aan een collega of een dobbelworp.</li>
+    <li><span class="sw" style="background:var(--green)"></span>Het blokje op het naamkaartje is de status: groen typt, amber pauze, rood wacht.</li>
+  </ul>
+  <h3>De poppetjes zelf</h3>
+  <ul>
+    <li><span class="sw" style="background:#e8c25a"></span><b>Badge op het shirt</b>: het level. Brons (1–2), zilver (3–4), goud (5–7), diamant (8+). XP komt van werken, afgeronde klussen, gemergede PR's, meekijken en pingpong.</li>
+    <li><span class="sw" style="background:#3f7fd8"></span><b>Hoofddeksel</b>: het project (de map waarin de sessie draait). Kies per repo een hoofddeksel en kleuren onder Instellingen, linksonder. Met kerst een kerstmuts, op Koningsdag een kroontje.</li>
+    <li><span class="sw" style="background:#8b5a2b"></span><b>Kleine poppetjes met een klembord</b>: subagents die voor die sessie aan het werk zijn.</li>
+    <li><span class="sw" style="background:var(--red)"></span><b>Springen en met twee armen zwaaien</b>: wacht al meer dan 5 minuten.</li>
+    <li><span class="sw" style="background:#d84f6a"></span><b>Armen omhoog en confetti</b>: feest. Een PR is gemerged of een klus van meer dan 10 minuten is af.</li>
+  </ul>
+  <h3>Aan de muren en in de ruimte</h3>
+  <ul>
+    <li><b>Whiteboard</b>: wie typt, pauze heeft of wacht, plus de tokens van vandaag.</li>
+    <li><b>Meter boven het whiteboard</b>: je sessielimiet (5 uur) en weeklimiet, met resettijd. Groen tot 60%, daarna amber, vanaf 85% rood.</li>
+    <li><b>Klok</b>: de tijd, je werkdag als tijdlijn, en wie sinds wanneer er is.</li>
+    <li><b>Groen bord met beker</b>: de kantoorprijzen van vandaag.</li>
+    <li><b>Kapstok bij de deur</b>: sessies die vandaag naar huis gingen.</li>
+    <li><b>Prikbord</b>: deze legenda. Het <b>AdCalls-neon</b> is er voor de gezelligheid.</li>
+    <li><b>Aquarium</b> (achter de hoekbank): één visje per PR die je deze week hebt gemerged. Grote PR = grote vis. Klik om in te zoomen.</li>
+    <li><b>Commitboom</b> (bij de pooltafel): één blaadje per commit van vandaag, het bordje in de pot telt mee.</li>
+    <li><b>Pizzabezorger</b>: wordt een PR gemerged, dan brengt een bezorger pizza naar de eettafel en wie pauze heeft eet mee.</li>
+    <li><b>Papieren vliegtuigjes</b>: poppetjes met pauze gooien ze naar elkaar. Ze blijven liggen tot de stofzuiger ze opruimt.</li>
+    <li><b>Brandoefening</b>: zit je 5-uursvenster of weeklimiet op 100%, dan gaan de zwaailichten aan en wacht iedereen bij de verzamelplaats bij de deur tot de reset.</li>
+    <li><b>Dartbord</b> (tussen het prijzenbord en het prikbord): twee poppetjes met pauze gooien om de beurt drie pijltjes, drie rondes. Ze roepen hun score ("triple 20!", "180!!!"), de winnaar juicht. Klik op het bord voor de stand.</li>
+    <li><b>Pooltafel</b> (tussen kantoor en zithoek, naast de pingpongtafel): twee poppetjes met pauze spelen een potje. Wie een bal pot, scoort en mag nog een keer; de witte erin is beurt voorbij. De winnaar juicht en krijgt XP.</li>
+    <li><b>De kat</b>: slaapt op de boekenkast, de bank, een vrij toetsenbord of in de keuken. Klik om hem zelf te aaien. Poppetjes met pauze aaien hem ook (hartjes, "prrr…") of spelen met een bolletje wol op het kleed.</li>
+  </ul>
+  <h3>Klikken</h3>
+  <ul>
+    <li>Poppetje dat werkt of wacht: meekijken op zijn scherm.</li>
+    <li>Poppetje met pauze: meelopen in de eerste persoon.</li>
+    <li>Bureau: zijn terminal openen. Vrij bureau: nieuwe sessie.</li>
+    <li>Whiteboard, klok, meter, prijzenbord, kapstok, neon, prikbord, de posters en het dartbord: inzoomen. Terug met Esc.</li>
+    <li>Instellingen (linksonder): alles hierboven los aan of uit zetten.</li>
+  </ul>
+</div>
+<div class="focusbar" id="focusbar" hidden><b id="focus-title"></b><button id="btn-terminal" hidden>Open de terminal</button><button id="btn-pr" hidden>Open PR</button><button id="btn-back">Terug naar het kantoor</button><span class="esc">of Esc</span></div>
+<div class="subtitle" id="subtitle" hidden></div>
+<div class="fade" id="fade"></div>
+<div class="banner" id="banner" hidden>De server reageert niet. Start hem opnieuw met start.vbs.</div>
+<div class="toast" id="toast"></div>
+
+<script type="module" src="./office.js"></script>
+</body>
+</html>

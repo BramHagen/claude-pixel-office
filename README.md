@@ -74,6 +74,6 @@ Voor het uitproberen zonder echte sessies: `/3d/?demo`. Daarnaast onder meer `?p
 
 ## Licentie
 
-MIT, zie [LICENSE](LICENSE). three.js staat in `3d/vendor/` met zijn eigen MIT-licentie.
+MIT, zie [LICENSE](LICENSE) en [NOTICE](NOTICE). three.js staat in `3d/vendor/` met zijn eigen MIT-licentie.
 
 Het AdCalls-logo en de naam AdCalls op het neonbord zijn van AdCalls en vallen niet onder deze licentie.

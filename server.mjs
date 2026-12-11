@@ -668,7 +668,7 @@ function focusSession(req, res) {
 
 // Versie 2 (3D): bestanden uit de map 3d/, niets daarbuiten.
 const STATIC_ROOT = path.join(HERE, '3d');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
 function serveStatic(req, res) {
   let rel = decodeURIComponent(new URL(req.url, 'http://x').pathname.slice('/3d/'.length)) || 'index.html';
   const file = path.resolve(STATIC_ROOT, rel);
@@ -721,6 +721,9 @@ http.createServer((req, res) => {
     res.writeHead(302, { location: '/3d/' + req.url.slice(3) }); res.end();
   } else if (req.url.startsWith('/3d/')) {
     serveStatic(req, res);
+  } else if (req.url === '/favicon.ico') {
+    res.writeHead(200, { 'content-type': 'image/x-icon', 'cache-control': 'max-age=86400' });
+    fs.createReadStream(path.join(HERE, 'pixelkantoor.ico')).pipe(res);
   } else if (req.url === '/' || req.url.startsWith('/?')) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(fs.readFileSync(path.join(HERE, 'index.html')));

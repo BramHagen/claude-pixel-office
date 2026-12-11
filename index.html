@@ -241,7 +241,7 @@ async function newSession() {
   try {
     const r = await fetch('/api/new', { method: 'POST', headers: { 'x-pixelkantoor': '1' } });
     const res = await r.json();
-    if (res.ok) toast('Nieuwe sessie start in Windows Terminal (Documents). Het poppetje verschijnt zodra hij draait.');
+    if (res.ok) toast(`Nieuwe sessie start in ${res.terminal || 'een terminal'}. Het poppetje verschijnt zodra hij draait.`);
     else toast(`Kon geen sessie starten${res.error ? ': ' + res.error : ''}.`, true);
   } catch { toast('Server niet bereikbaar.', true); }
   setTimeout(() => { starting = false; refresh(); }, 4000);

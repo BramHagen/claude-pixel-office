@@ -1761,7 +1761,7 @@ async function newSession() {
   starting = true;
   try {
     const res = await (await fetch('/api/new', { method: 'POST', headers: { 'x-pixelkantoor': '1' } })).json();
-    if (res.ok) toast('Nieuwe sessie start in Windows Terminal (Documents). Het poppetje loopt zo binnen.');
+    if (res.ok) toast(`Nieuwe sessie start in ${res.terminal || 'een terminal'}. Het poppetje loopt zo binnen.`);
     else toast(`Kon geen sessie starten${res.error ? ': ' + res.error : ''}.`, true);
   } catch { toast('De server reageert niet.', true); }
   setTimeout(() => { starting = false; refresh(); }, 4000);
@@ -4423,7 +4423,7 @@ const SETTINGS_SPEC = [
     ['pixels', 'Grove pixels'],
     ['labels', 'Naamkaartjes boven de poppetjes'],
     ['talk', 'Praatjes in tekstballonnen', 'kletsen, advies, oeps'],
-    ['notify', 'Windows-melding als een agent op je wacht'],
+    ['notify', 'Melding als een agent op je wacht'],
   ]],
   ['Seizoen en feestdagen', [
     ['xmas', 'Kerst', 'boom, sneeuw, lichtjes; automatisch = 6 dec – 6 jan', [['auto', 'automatisch'], ['on', 'altijd aan'], ['off', 'uit']]],

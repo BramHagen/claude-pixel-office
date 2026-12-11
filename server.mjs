@@ -721,6 +721,9 @@ http.createServer((req, res) => {
     res.writeHead(302, { location: '/3d/' + req.url.slice(3) }); res.end();
   } else if (req.url.startsWith('/3d/')) {
     serveStatic(req, res);
+  } else if (req.url === '/favicon.ico') {
+    res.writeHead(200, { 'content-type': 'image/x-icon', 'cache-control': 'max-age=86400' });
+    fs.createReadStream(path.join(HERE, 'pixelkantoor.ico')).pipe(res);
   } else if (req.url === '/' || req.url.startsWith('/?')) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(fs.readFileSync(path.join(HERE, 'index.html')));

@@ -1,7 +1,7 @@
 // Pixelkantoor: toont je lopende Claude Code-sessies als poppetjes aan een bureau.
 // Leest alleen ~/.claude/sessions/*.json, de transcripts, .git/HEAD, `gh pr view` en (bij een lang
-// openstaande Bash/PowerShell) de Windows-procestabel. Schrijft alleen in zijn eigen map data/ (dagboek).
-// Een klik op een bureau brengt het terminalvenster van die sessie naar voren (focus.ps1).
+// openstaande Bash/PowerShell) de procestabel. Schrijft alleen in zijn eigen map data/ (dagboek).
+// Een klik op een bureau brengt het terminalvenster van die sessie naar voren (zie platform.mjs).
 // Start: node server.mjs  →  http://localhost:4777
 import http from 'node:http';
 import fs from 'node:fs';
@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
+import { listProcesses, focusWindow, openNewSession } from './platform.mjs';
 
 // Schone omgeving: is de server gestart vanuit een Claude Code-sessie, dan erft hij o.a. NO_COLOR=1
 // en CLAUDE_CODE_*-variabelen. Die zouden doorlekken naar nieuwe sessies (geen kleur, en de nieuwe
@@ -35,15 +36,9 @@ let procs = null, procsAt = 0, procsLoading = false;
 function refreshProcs() {
   if (procsLoading || Date.now() - procsAt < 4000) return;
   procsLoading = true;
-  const ps = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate.ToUniversalTime().ToString('o') }";
-  execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, maxBuffer: 8 << 20 }, (err, out) => {
+  listProcesses((err, table) => {
     procsLoading = false;
     if (err) return;
-    const table = new Map();
-    for (const line of out.split(/\r?\n/)) {
-      const [pid, ppid, created] = line.trim().split(' ');
-      if (pid) table.set(Number(pid), { ppid: Number(ppid), created: Date.parse(created) });
-    }
     procs = table; procsAt = Date.now();
   });
 }
@@ -399,7 +394,9 @@ function noteRepo(cwd) {
   repoNoted.add(cwd);
   execFile('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { windowsHide: true, timeout: 10000 }, (err, out) => {
     if (err) return;
-    const key = out.trim().replace(/\\/g, '/').toLowerCase();
+    // Windows-paden zijn hoofdletterongevoelig, die van Linux niet.
+    let key = out.trim().replace(/\\/g, '/');
+    if (process.platform === 'win32') key = key.toLowerCase();
     if (!key || (repos.has(key) && fs.existsSync(repos.get(key)))) return;
     repos.set(key, cwd);
     fs.writeFile(REPOS_FILE, JSON.stringify(Object.fromEntries(repos), null, 1), () => {});
@@ -656,13 +653,11 @@ function focusSession(req, res) {
   const pid = Number(new URL(req.url, 'http://x').searchParams.get('pid'));
   const session = snapshot().sessions.find((s) => s.pid === pid);
   if (!session) return reply(404, { ok: false, error: 'sessie niet gevonden' });
-  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(HERE, 'focus.ps1'), '-SessionPid', String(pid)];
-  if (session.folder) args.push('-Hint', session.folder);
   // Een naam die alleen uit de map is afgeleid (documents-49) staat nergens op een tabblad.
-  if (session.name && session.nameSource !== 'derived') args.push('-Name', session.name);
-  execFile('powershell.exe', args, { windowsHide: true, timeout: 15000 }, (err, out) => {
+  const name = session.nameSource !== 'derived' ? session.name : '';
+  focusWindow({ pid, folder: session.folder, name }, (err, result) => {
     if (err) return reply(500, { ok: false, error: 'focus mislukt' });
-    try { reply(200, JSON.parse(out.trim())); } catch { reply(500, { ok: false, error: 'onverwacht antwoord' }); }
+    reply(200, result);
   });
 }
 
@@ -679,17 +674,17 @@ function serveStatic(req, res) {
   fs.createReadStream(file).pipe(res);
 }
 
-// Klik op de lege plek: nieuw tabblad in Windows Terminal met claude in Documenten.
-const DOCUMENTS = path.join(os.homedir(), 'Documents');
+// Klik op de lege plek: nieuwe terminal met claude in Documenten (of de thuismap als die er niet is).
+const DOCUMENTS = fs.existsSync(path.join(os.homedir(), 'Documents')) ? path.join(os.homedir(), 'Documents') : os.homedir();
 let lastNew = 0;
 function newSession(req, res) {
   const reply = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); };
   if (req.headers['x-pixelkantoor'] !== '1') return reply(403, { ok: false, error: 'geweigerd' });
   if (Date.now() - lastNew < 3000) return reply(429, { ok: false, error: 'even geduld' });
   lastNew = Date.now();
-  execFile('wt.exe', ['-w', '0', 'new-tab', '-d', DOCUMENTS, 'powershell.exe', '-NoExit', '-Command', 'claude'], { windowsHide: false }, (err) => {
-    if (err) return reply(500, { ok: false, error: 'Windows Terminal starten mislukt' });
-    reply(200, { ok: true });
+  openNewSession(DOCUMENTS, (err, terminal) => {
+    if (err) return reply(500, { ok: false, error: `terminal starten mislukt (${err.message})` });
+    reply(200, { ok: true, terminal });
   });
 }
 

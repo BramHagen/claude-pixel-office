@@ -177,6 +177,25 @@
   .banner[hidden] { display: none; }
 
 
+  /* PR-lijst bij een klik op het PR-lampje */
+  .pr-panel { z-index: 7; width: min(480px, 46vw); }
+  .pr-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .pr-top h3 { margin: 0; font-size: 14px; }
+  .pr-list { display: flex; flex-direction: column; gap: 6px; }
+  .pr-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--ink); color: var(--paper); text-decoration: none; box-shadow: 0 0 0 2px #000; }
+  .pr-row:hover, .pr-row:focus-visible { box-shadow: 0 0 0 2px var(--brass); outline: none; }
+  .pr-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .pr-head i { width: 9px; height: 9px; flex: none; box-shadow: 0 0 0 1px #000; }
+  .pr-state { margin-left: auto; font-size: 11px; color: #c9bfa8; white-space: nowrap; }
+  .pr-title { font-size: 12px; color: #e8e2d0; }
+  .pr-ci, .pr-rev { font-size: 11px; color: #c9bfa8; }
+  .pr-ci.bad, .pr-rev.bad { color: var(--red); }
+  .pr-rev.ok { color: var(--green); }
+  .pr-unh { font-size: 11px; font-weight: 700; color: var(--amber); }
+  .pr-unh-item { font-size: 11px; color: #e8d6a8; padding-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pr-labels { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pr-labels em { font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 6px; box-shadow: 0 0 0 1px #000; }
+
   /* instellingenmenu linksonder */
   .settings { position: fixed; left: 18px; z-index: 7; width: 420px; max-width: calc(100vw - 36px); overflow-y: auto; overscroll-behavior: contain;
     background: var(--wall); box-shadow: var(--px); padding: 0 12px 12px; }
@@ -262,6 +281,10 @@
   <div class="list" id="cp-list"></div>
 </div>
 <div class="clock-panel" id="token-panel" hidden><div id="token-body"></div></div>
+<div class="clock-panel pr-panel" id="pr-panel" role="dialog" aria-label="Pull requests" hidden>
+  <div class="pr-top"><h3 class="pr-who"></h3><button type="button" class="pr-close" aria-label="Sluiten">Sluiten</button></div>
+  <div class="pr-list"></div>
+</div>
 <div class="clock-panel" id="coat-panel" hidden>
   <h3 style="margin-top:0">Vandaag naar huis</h3>
   <div class="list" id="coat-list"></div>
@@ -272,7 +295,8 @@
   <ul>
     <li><span class="sw" style="background:var(--green)"></span><b>Statuslampje</b> (linksachter): groen knippert = typt, amber = pauze, rood knippert = wacht op jou, uit = vrije plek.</li>
     <li><span class="sw" style="background:#9aa3b5"></span><b>Laptop</b>: open met een gloeiend logo = aan het werk; dicht = pauze.</li>
-    <li><span class="sw" style="background:#a970ff"></span><b>PR-lampje</b> (voorkant, naast het naambordje): groen = checks groen, amber knippert = checks lopen, rood = checks falen, paars = gemerged, lichtgrijs = concept, donkergrijs = gesloten, uit = geen PR. Klik erop om de PR te openen.</li>
+    <li><span class="sw" style="background:#a970ff"></span><b>PR-lampje</b> (voorkant, naast het naambordje): groen = checks groen, amber knippert = checks lopen, rood = checks falen, paars = gemerged, lichtgrijs = concept, donkergrijs = gesloten, uit = geen PR. Klik erop voor de lijst met de PR's van die sessie, met CI, labels en reviews.</li>
+    <li><span class="sw" style="background:#f0b03c"></span><b>Geel uitroepteken boven het PR-lampje</b>: op een van zijn PR's staat een opmerking waar nog niets mee gedaan is (geen reactie van jou, geen commit erna en niet opgelost).</li>
     <li><span class="sw" style="background:var(--brass)"></span><b>Naambordje</b> (voorkant): de korte naam van de sessie.</li>
     <li><span class="sw" style="background:#f4f4ee"></span><b>Papierstapel</b> (linksvoor): hoe vol de context is, één vel per 50k tokens. Bij compacten vliegen de vellen weg.</li>
     <li><span class="sw" style="background:#fff176"></span><b>Bakje met gele briefjes</b> (linksachter): bestanden die nog niet gecommit zijn, één briefje per bestand (max. 10).</li>

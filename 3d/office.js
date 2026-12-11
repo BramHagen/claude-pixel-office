@@ -74,7 +74,7 @@ function ago(ms) {
 const SETTINGS_KEY = 'pk3d-settings';
 const SETTING_DEFAULTS = {
   labels: true, talk: true, xmas: 'auto', xmasHats: true, holidays: true, snacks: true,
-  lamp: true, ring: true, holo: true, prLight: true, papers: true, tray: true, trayWarn: true, phone: true, rack: true, deskMug: true, sparks: true,
+  lamp: true, ring: true, holo: true, prLight: true, prComments: true, papers: true, tray: true, trayWarn: true, phone: true, rack: true, deskMug: true, sparks: true,
   hats: true, badges: true, interns: true, waitRank: true, stuck: true, urgent: true, celebrate: true, doze: true,
   help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
 };
@@ -1663,6 +1663,7 @@ function syncSessions(data) {
   document.title = (n.waiting ? `(${n.waiting} ✋) ` : '') + 'Pixelkantoor 3D';
   drawBoard();
   renderRoster();
+  if (prPanelFor) renderPrPanel(); // open PR-lijst live bijwerken
 }
 
 // Voorbeelddata voor ?demo
@@ -1793,7 +1794,10 @@ function showCard(target, mx, my) {
   };
   if (target.kind === 'pr') {
     const id = desks[target.index]?.occupant, s = id && agents.get(id)?.session;
-    simple.pr = s?.pr ? [`PR #${s.pr.number}`, `${s.pr.title || ''} · ${prText(s.pr)}${s.pr.checks?.failedNames?.length ? ` (${s.pr.checks.failedNames.slice(0, 3).join(', ')})` : ''}`, 'Klik om de PR te openen'] : ['Geen pull request', 'Op deze branch staat geen PR open', ''];
+    const n = s?.prs?.length || (s?.pr ? 1 : 0), open = on('prComments') ? s?.prUnhandled || 0 : 0;
+    const unh = open ? ` · ! ${open} onbeantwoorde opmerking${open === 1 ? '' : 'en'}` : '';
+    simple.pr = s?.pr ? [n > 1 ? `${n} pull requests · lampje: #${s.pr.number}` : `PR #${s.pr.number}`, `${s.pr.title || ''} · ${prText(s.pr)}${s.pr.checks?.failedNames?.length ? ` (${s.pr.checks.failedNames.slice(0, 3).join(', ')})` : ''}${unh}`, n > 1 ? 'Klik voor de lijst met CI, labels en reviews' : 'Klik voor CI, labels en reviews']
+      : n ? [`${n} pull requests`, `Van deze sessie${unh}`, 'Klik voor de lijst met CI, labels en reviews'] : ['Geen pull request', 'Deze sessie heeft (nog) geen PR', ''];
   }
   if (simple[target.kind]) {
     const [n, m, h] = simple[target.kind];
@@ -1899,6 +1903,7 @@ canvas.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.cl
 canvas.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5 || e.button !== 0) return;
   const target = pickAt(e.clientX, e.clientY);
+  if (target?.kind !== 'pr') closePrPanel();
   if (focus) {
     // meelopen en meekijken: klikken doet niets (slepen kijkt rond); bord en klok: klik ernaast = terug
     if (focus.kind !== 'fp' && focus.kind !== 'screen' && !focus.anim && target?.kind !== focus.kind) exitFocus();
@@ -1982,7 +1987,9 @@ function showFocusbar(withTerminal) {
   document.getElementById('focusbar').hidden = false;
   document.getElementById('btn-terminal').hidden = !withTerminal;
   const a = focus?.agentId && agents.get(focus.agentId);
-  document.getElementById('btn-pr').hidden = !(withTerminal && a?.session.pr?.url);
+  const nPr = prsOf(a).length;
+  document.getElementById('btn-pr').hidden = !(withTerminal && nPr);
+  document.getElementById('btn-pr').textContent = nPr > 1 ? `PR's (${nPr})` : 'Open PR';
   document.getElementById('btn-back').focus({ preventScroll: true });
 }
 function exitFocus() {
@@ -2097,7 +2104,7 @@ function renderDayTimeline() {
   sum.textContent = waited > 60000 ? `Agents wachtten vandaag samen ${ago(waited)} op je.` : 'Vandaag heeft nog niemand lang op je gewacht.';
 }
 setInterval(updateFocusInfo, 1000);
-addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (closeSettings()) return; exitFocus(); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (closePrPanel() || closeSettings()) return; exitFocus(); } });
 document.getElementById('btn-back').addEventListener('click', exitFocus);
 document.getElementById('btn-pr').addEventListener('click', () => openPr(focus?.agentId && agents.get(focus.agentId)));
 document.getElementById('btn-terminal').addEventListener('click', () => {
@@ -2579,6 +2586,18 @@ function updateInterns(dt, t) {
 }
 
 // ---------- bureau-extra's: telefoon, papierstapel (context), PR-lampje, serverkastje ----------
+// geel bordje met een zwart uitroepteken (één textuur voor alle bureaus)
+let bangMat = null;
+function bangMaterial() {
+  if (bangMat) return bangMat;
+  const { tex } = canvasTexture(12, 12, (ctx) => {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 12, 12);
+    ctx.fillStyle = '#f0b03c'; ctx.fillRect(1, 1, 10, 10);
+    ctx.fillStyle = '#000'; ctx.fillRect(5, 2, 2, 5); ctx.fillRect(5, 8, 2, 2);
+  });
+  bangMat = new THREE.SpriteMaterial({ map: tex, depthTest: true });
+  return bangMat;
+}
 function buildDeskExtras(g, d) {
   const phone = new THREE.Group(); phone.position.set(0.6, 0.79, 0.16); g.add(phone);
   box(phone, 0.16, 0.05, 0.12, '#1f1f28', 0, 0.025, 0); box(phone, 0.07, 0.006, 0.06, '#55606a', 0.03, 0.052, 0.01, { cast: false });
@@ -2587,12 +2606,15 @@ function buildDeskExtras(g, d) {
   const prMat = glow('#000000', 1.3);
   const prLight = box(g, 0.1, 0.1, 0.02, '#000', 0.125, 0.52, 0.386, { material: prMat, cast: false });
   prLight.userData.pick = { kind: 'pr', index: d.index }; // klik = PR openen
+  const prBang = new THREE.Sprite(bangMaterial());
+  prBang.position.set(0.125, 0.95, 0.4); prBang.scale.set(0.34, 0.34, 1); prBang.visible = false;
+  prBang.userData.pick = { kind: 'pr', index: d.index }; g.add(prBang);
   buildTray(g, d);
   const rack = new THREE.Group(); rack.position.set(1.02, 0, 0.05); rack.visible = false; g.add(rack);
   box(rack, 0.28, 0.62, 0.32, '#2a2a34', 0, 0.31, 0); box(rack, 0.26, 0.02, 0.3, '#3a3a48', 0, 0.62, 0);
   const leds = [];
   for (let i = 0; i < 6; i++) { const m = glow('#000', 1.5); box(rack, 0.04, 0.025, 0.01, '#000', -0.07 + (i % 2) * 0.08, 0.5 - Math.floor(i / 2) * 0.12, 0.162, { material: m, cast: false }); leds.push({ m, ph: Math.random() * 5, col: i % 3 ? '#5fd35f' : '#7fc8ff' }); }
-  Object.assign(d, { phone, handset, papers, paperCount: 0, prMat, prLight, rack, leds });
+  Object.assign(d, { phone, handset, papers, paperCount: 0, prMat, prLight, prBang, rack, leds });
 }
 const ringBubbles = new Map(); // bureau-index -> element
 function updateDeskExtras(d, ag, dt, t) {
@@ -2613,6 +2635,9 @@ function updateDeskExtras(d, ag, dt, t) {
     d.paperCount = want;
   }
   d.prLight.visible = on('prLight');
+  // uitroepteken: er staan opmerkingen op een PR waar nog niets mee gedaan is
+  d.prBang.visible = on('prLight') && on('prComments') && !!ag && !ag.leaving && (ag.session.prUnhandled || 0) > 0;
+  if (d.prBang.visible) d.prBang.position.y = 0.95 + Math.abs(Math.sin(t * 3)) * 0.06;
   d.prMat.emissive.set(prColor(ag?.session.pr, t) || '#000000');
   updateTray(d, ag, t);
   updateDeskHoliday(d, ag);
@@ -3111,11 +3136,78 @@ function computeWaitRanks() {
 }
 const isStuck = (a) => on('stuck') && !!a.session?.stuck && a.state === 'working' && a.mode === 'desk' && a.sub === 'work';
 
-// ---------- PR openen ----------
+// ---------- PR openen: één PR direct, meer PR's als lijst met CI, labels en reviews ----------
+// de PR van het lampje eerst, dan die met onbeantwoorde opmerkingen, dan de rest (nieuwste eerst)
+const prsOf = (a) => { const s = a?.session, list = s?.prs?.length ? s.prs : s?.pr ? [s.pr] : []; return list.map((p, i) => [p, i]).sort(([p, i], [q, j]) => (i === 0 ? -1 : j === 0 ? 1 : (q.unhandled?.count ? 1 : 0) - (p.unhandled?.count ? 1 : 0) || i - j)).map(([p]) => p); };
 function openPr(a) {
-  const url = a?.session?.pr?.url;
-  if (!url) return toast('Deze sessie heeft geen pull request.', true);
-  window.open(url, '_blank', 'noopener');
+  const list = prsOf(a);
+  if (!list.length) return toast('Deze sessie heeft geen pull request.', true);
+  openPrPanel(a);
+}
+const prPanelEl = document.getElementById('pr-panel');
+let prPanelFor = null;
+function openPrPanel(a) {
+  prPanelFor = a.id;
+  renderPrPanel();
+  prPanelEl.hidden = false; prPanelEl.scrollTop = 0;
+  prPanelEl.querySelector('.pr-close').focus({ preventScroll: true });
+}
+function closePrPanel() {
+  if (prPanelEl.hidden) return false;
+  prPanelEl.hidden = true; prPanelFor = null;
+  return true;
+}
+prPanelEl.querySelector('.pr-close').addEventListener('click', closePrPanel);
+// leesbare tekstkleur op een GitHub-labelkleur
+const labelInk = (hex) => { const n = parseInt(hex || '888888', 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) > 150 ? '#1b1b2b' : '#ffffff'; };
+const elx = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+function ciText(c) {
+  if (!c?.total) return 'geen checks';
+  const parts = [];
+  if (c.passed) parts.push(`${c.passed} groen`);
+  if (c.failed) parts.push(`${c.failed} rood${c.failedNames?.length ? ` (${c.failedNames.slice(0, 4).join(', ')}${c.failedNames.length > 4 ? ', …' : ''})` : ''}`);
+  if (c.pending) parts.push(`${c.pending} lopen nog`);
+  const other = c.total - (c.passed || 0) - (c.failed || 0) - (c.pending || 0);
+  if (other > 0) parts.push(`${other} overig`);
+  return parts.join(', ');
+}
+function reviewText(pr) {
+  const out = [];
+  if (pr.approvals?.length) out.push(['ok', `✔ goedgekeurd door ${pr.approvals.join(', ')}`]);
+  if (pr.changesRequested?.length) out.push(['bad', `✖ wijzigingen gevraagd door ${pr.changesRequested.join(', ')}`]);
+  if (!out.length && pr.unhandled?.count && on('prComments')) return out; // de onbeantwoorde opmerkingen staan er al onder
+  if (!out.length && pr.commented?.length) out.push(['', `💬 opmerkingen van ${pr.commented.join(', ')}`]);
+  if (!out.length) out.push(['', pr.state !== 'OPEN' ? 'geen reviews' : pr.review === 'REVIEW_REQUIRED' ? 'wacht op een review' : 'nog geen review']);
+  return out;
+}
+function renderPrPanel() {
+  const a = prPanelFor && agents.get(prPanelFor);
+  if (!a || a.leaving) return closePrPanel();
+  const list = prsOf(a);
+  prPanelEl.querySelector('.pr-who').textContent = `${list.length} pull request${list.length === 1 ? '' : 's'} van ${shortName(a.session.name)}`;
+  const box = prPanelEl.querySelector('.pr-list');
+  box.textContent = '';
+  for (const pr of list) {
+    const row = elx('a', 'pr-row'); row.href = pr.url; row.target = '_blank'; row.rel = 'noopener';
+    row.title = `Open ${pr.repo || ''} #${pr.number} op GitHub`;
+    const dot = elx('i'); dot.style.background = prColor(pr, 0) || '#555566';
+    const head = elx('span', 'pr-head');
+    head.append(dot, elx('b', null, `${pr.repo ? pr.repo + ' ' : ''}#${pr.number}`), elx('span', 'pr-state', prText(pr)));
+    row.append(head, elx('span', 'pr-title', pr.title || ''));
+    if (pr.state === 'OPEN') row.append(elx('span', 'pr-ci' + (pr.checks?.failed ? ' bad' : ''), `CI: ${ciText(pr.checks)}`));
+    if (pr.labels?.length) {
+      const labels = elx('span', 'pr-labels');
+      for (const l of pr.labels) { const e = elx('em', null, l.name); e.style.background = '#' + (l.color || '888888'); e.style.color = labelInk(l.color); labels.append(e); }
+      row.append(labels);
+    }
+    for (const [cls, t] of reviewText(pr)) row.append(elx('span', 'pr-rev ' + cls, t));
+    if (pr.unhandled?.count && on('prComments')) {
+      const n = pr.unhandled.count;
+      row.append(elx('span', 'pr-unh', `! ${n} onbeantwoorde opmerking${n === 1 ? '' : 'en'}`));
+      for (const c of pr.unhandled.items.slice(0, 3)) row.append(elx('span', 'pr-unh-item', `${c.who}${c.path ? ` · ${c.path.split('/').pop()}` : ''}: ${c.text || '(geen tekst)'}`));
+    }
+    box.append(row);
+  }
 }
 
 // ---------- niet-gecommitte wijzigingen: bakje met briefjes en een waarschuwingslampje ----------
@@ -4436,6 +4528,7 @@ const SETTINGS_SPEC = [
     ['ring', 'Rode ring op de vloer als hij wacht'],
     ['holo', 'Groene plus boven de vrije plek'],
     ['prLight', 'PR-lampje'],
+    ['prComments', 'Uitroepteken bij onbeantwoorde opmerkingen', 'op een PR: geen reactie, commit of resolve erna', null, 'prLight'],
     ['papers', 'Papierstapel', 'context: één vel per 50k tokens'],
     ['tray', 'Bakje met gele briefjes', 'bestanden die nog niet gecommit zijn'],
     ['trayWarn', 'Oranje lampje op het bakje', 'meer dan 2 uur niet gecommit', null, 'tray'],
@@ -4679,6 +4772,8 @@ if (testParams.has('follow')) setTimeout(() => { const a = [...agents.values()].
 // ?helpnow: de eerste pauzerende agent gaat meteen meekijken bij een werkende collega
 if (testParams.has('helpnow')) setTimeout(() => { const a = [...agents.values()].find((x) => x.state === 'coffee'); if (a) ACTIVITIES.help(a); }, 2500);
 if (testParams.has('tv')) setTimeout(() => setTv(true), 1500);
+// ?prsnow: open meteen de PR-lijst van de sessie met de meeste PR's
+if (testParams.has('prsnow')) setTimeout(() => { const a = [...agents.values()].sort((x, y) => prsOf(y).length - prsOf(x).length)[0]; if (a && prsOf(a).length) openPrPanel(a); }, 3000);
 // ?catnow=pet of ?catnow=play: de eerste pauzerende agent gaat meteen naar de kat
 // ?pizzanow: de bezorger komt meteen; ?planenow: iemand gooit meteen een vliegtuigje
 if (testParams.has('pizzanow')) setTimeout(() => orderPizza([...agents.values()][0]), 2500);

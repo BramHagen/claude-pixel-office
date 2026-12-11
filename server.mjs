@@ -155,23 +155,41 @@ function prStatus(cwd, branch) {
 }
 // Een PR die de sessie zelf aanmaakte of noemde (link uit het transcript); werkt los van de map.
 const prByUrl = (url) => fetchPr(url, url, HERE);
+// gh is soms traag (20+ s per aanroep): hooguit 3 tegelijk, de rest wacht in een rij
+const ghQueue = []; let ghRunning = 0;
+function ghRun(args, cwd, cb) {
+  ghQueue.push({ args, cwd, cb });
+  (function next() {
+    while (ghRunning < 3 && ghQueue.length) {
+      const job = ghQueue.shift(); ghRunning++;
+      execFile('gh', job.args, { cwd: job.cwd, windowsHide: true, timeout: 60000, maxBuffer: 4 << 20 }, (err, out) => { ghRunning--; job.cb(err, out); next(); });
+    }
+  })();
+}
 function fetchPr(key, target, cwd) {
   let c = prCache.get(key);
   if (!c) { c = { at: 0, data: null, loading: false }; prCache.set(key, c); }
-  if (!c.loading && Date.now() - c.at > 60000) {
+  const maxAge = c.data && c.data.state !== 'OPEN' ? 10 * 60000 : 60000;
+  if (!c.loading && Date.now() - c.at > maxAge) {
     c.loading = true;
-    execFile('gh', ['pr', 'view', target, '--json', 'number,state,title,url,isDraft,statusCheckRollup,reviewDecision'],
-      { cwd, windowsHide: true, timeout: 20000, maxBuffer: 4 << 20 }, (err, out) => {
+    ghRun(['pr', 'view', target, '--json', 'number,state,title,url,isDraft,statusCheckRollup,reviewDecision,labels,latestReviews,headRefName'],
+      cwd, (err, out) => {
         c.loading = false; c.at = Date.now();
         if (err) { c.data = null; return; }
         try {
           const j = JSON.parse(out), checks = j.statusCheckRollup || [];
           const states = checks.map((x) => x.conclusion || x.state || x.status || '');
           const failedNames = checks.filter((x, i) => /FAIL|ERROR|CANCEL|TIMED_OUT|ACTION_REQUIRED/i.test(states[i])).map((x) => x.name || x.context || '?');
+          const reviews = j.latestReviews || [];
+          const who = (st) => reviews.filter((r) => r.state === st).map((r) => r.author?.login || '?');
           c.data = {
             number: j.number, state: j.state, title: j.title, url: j.url, draft: !!j.isDraft, review: j.reviewDecision || null,
+            repo: (String(j.url).match(/github\.com\/[^/]+\/([^/]+)\/pull/) || [])[1] || '', branch: j.headRefName || '',
+            labels: (j.labels || []).map((l) => ({ name: l.name, color: l.color })),
+            approvals: who('APPROVED'), changesRequested: who('CHANGES_REQUESTED'), commented: who('COMMENTED'),
             checks: {
               total: checks.length,
+              passed: states.filter((s) => /SUCCESS|NEUTRAL|SKIPPED/i.test(s)).length,
               failed: states.filter((s) => /FAIL|ERROR|CANCEL|TIMED_OUT|ACTION_REQUIRED/i.test(s)).length,
               pending: states.filter((s) => /PENDING|IN_PROGRESS|QUEUED|EXPECTED|WAITING|REQUESTED/i.test(s)).length,
               failedNames,
@@ -201,6 +219,73 @@ function gitWork(cwd) {
     });
   }
   return c.data;
+}
+
+// ---------- onbeantwoorde opmerkingen op een open PR (gh api graphql, gecachet) ----------
+// Onbeantwoord = niet van jou, er kwam geen commit na, jij reageerde er niet na, en (bij een draad op een
+// coderegel) de draad is niet opgelost. Algemene opmerkingen en reviewsamenvattingen van bots tellen niet mee
+// (CodeRabbit-samenvattingen); hun opmerkingen op coderegels wel, want daar moet meestal iets mee.
+const COMMENTS_Q = `query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,name:$r){pullRequest(number:$n){
+  commits(last:1){nodes{commit{committedDate}}}
+  reviewThreads(first:100){nodes{isResolved path comments(last:20){nodes{author{login __typename} createdAt body url}}}}
+  comments(last:60){nodes{author{login __typename} createdAt body url}}
+  reviews(last:60){nodes{author{login __typename} state body submittedAt url comments(first:1){totalCount}}}}}}`;
+const commentCache = new Map();
+function prComments(url) {
+  const m = String(url).match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
+  if (!m) return null;
+  let c = commentCache.get(url);
+  if (!c) { c = { at: 0, data: null, loading: false }; commentCache.set(url, c); }
+  if (!c.loading && Date.now() - c.at > 60000) {
+    c.loading = true;
+    ghRun(['api', 'graphql', '-F', `o=${m[1]}`, '-F', `r=${m[2]}`, '-F', `n=${m[3]}`, '-f', `query=${COMMENTS_Q}`], HERE, (err, out) => {
+      c.loading = false; c.at = Date.now();
+      if (err) return; // vorige stand houden
+      try { c.data = unhandledOf(JSON.parse(out).data); } catch {}
+    });
+  }
+  return c.data;
+}
+// korte, leesbare samenvatting van een opmerking; bij CodeRabbit de vetgedrukte titel met de ernst ervoor
+function snippet(body) {
+  const lines = String(body || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  // markdown eruit, maar een _ midden in een woord (DATABASE_URL) blijft staan
+  const plain = (l) => l.replace(/[*`#>]/g, '').replace(/(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])/g, '').replace(/\s+/g, ' ').trim();
+  const sevLine = lines.find((l) => / · /.test(l) && /\*\*/.test(l));
+  const sev = sevLine && (plain(sevLine).match(/\b(Critical|Major|Minor|Nitpick|Trivial)\b/i) || [])[1];
+  const title = lines.find((l) => l !== sevLine && /^\*\*.+\*\*$/.test(l)) || lines.find((l) => l !== sevLine) || '';
+  return ((sev ? `[${sev}] ` : '') + plain(title)).slice(0, 140);
+}
+function unhandledOf(data) {
+  const me = data.viewer.login, pr = data.repository.pullRequest;
+  const lastCommit = Date.parse(pr.commits.nodes[0]?.commit.committedDate) || 0;
+  const bot = (a) => !a || a.__typename === 'Bot' || /\[bot\]$/.test(a.login || '');
+  const threadComments = pr.reviewThreads.nodes.flatMap((t) => t.comments.nodes);
+  // wanneer reageerde jij (opmerking, review of reactie in een draad)
+  const mine = [...pr.comments.nodes, ...threadComments].filter((x) => x.author?.login === me).map((x) => Date.parse(x.createdAt))
+    .concat(pr.reviews.nodes.filter((r) => r.author?.login === me).map((r) => Date.parse(r.submittedAt)));
+  const handled = (at) => at <= lastCommit || mine.some((t) => t > at);
+  const items = [];
+  const add = (x, at, path) => items.push({ who: x.author?.login || '?', at, path: path || '', text: snippet(x.body), url: x.url });
+  for (const t of pr.reviewThreads.nodes) {
+    if (t.isResolved) continue;
+    const last = t.comments.nodes.at(-1);
+    if (!last || last.author?.login === me) continue;
+    const at = Date.parse(last.createdAt);
+    if (!handled(at)) add(last, at, t.path);
+  }
+  for (const x of pr.comments.nodes) {
+    if (bot(x.author) || x.author?.login === me) continue;
+    const at = Date.parse(x.createdAt);
+    if (!handled(at)) add(x, at);
+  }
+  for (const r of pr.reviews.nodes) { // een review met eigen tekst (de opmerkingen op regels staan al in de draden)
+    if (bot(r.author) || r.author?.login === me || !String(r.body || '').trim()) continue;
+    const at = Date.parse(r.submittedAt);
+    if (!handled(at)) add(r, at);
+  }
+  items.sort((a, b) => a.at - b.at);
+  return { count: items.length, items: items.slice(0, 5) };
 }
 
 // ---------- in welke repo werkt een sessie echt? ----------
@@ -236,10 +321,9 @@ const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) 
 
 function inspect(file, cwd) {
   const pending = new Map();
-  let workDir = null, prUrl = null;
+  let workDir = null;
   const workDirs = new Set();
   const seeDir = (dir) => { const r = repoRoot(dir); if (r) { workDir = r; workDirs.add(r); } };
-  const prCmds = new Set(); // tool-ids van gh pr-commando's: hun uitvoer bevat de PR-link
   let lastText = '', lastStop = null, lastType = null, context = 0;
   let errorStreak = 0, lastError = '';
   const files = [];
@@ -264,21 +348,13 @@ function inspect(file, cwd) {
           if (inp.path && (c.name === 'Glob' || c.name === 'Grep')) seeDir(normPath(inp.path, cwd));
           if (typeof inp.command === 'string') {
             for (const m of inp.command.matchAll(DIR_RE)) seeDir(normPath(m[1], cwd));
-            if (/\bgh\s+pr\s+(create|view|edit|ready|merge|checks|comment|reopen)\b/.test(inp.command)) {
-              prCmds.add(c.id);
-              const u = inp.command.match(PR_RE); if (u) prUrl = u.at(-1);
-            }
           }
         }
-        if (c.type === 'text' && c.text.trim()) {
-          lastText = c.text.trim();
-          const u = c.text.match(PR_RE); if (u) prUrl = u.at(-1); // "PR: https://github.com/.../pull/123"
-        }
+        if (c.type === 'text' && c.text.trim()) lastText = c.text.trim();
       }
     } else if (Array.isArray(content)) {
       for (const c of content) if (c.type === 'tool_result') {
         pending.delete(c.tool_use_id);
-        if (prCmds.has(c.tool_use_id)) { const u = textOf(c.content).match(PR_RE); if (u) prUrl = u.at(-1); }
         // fouten op rij: een geslaagde tool zet de teller weer op nul
         if (c.is_error) {
           errorStreak++;
@@ -294,10 +370,48 @@ function inspect(file, cwd) {
   const last = [...pending.values()].at(-1);
   const subagents = [...pending.values()].filter((p) => p.name === 'Agent' || p.name === 'Task').length;
   return { pendingTool: last?.name ?? null, pendingAt: last?.at ?? 0, lastText, lastStop, lastType, context, subagents,
-    errorStreak, lastError, recentFiles: files.slice(-3).reverse(), workDir, workDirs: [...workDirs], prUrl };
+    errorStreak, lastError, recentFiles: files.slice(-3).reverse(), workDir, workDirs: [...workDirs] };
 }
 
-const sessionWork = new Map(); // sessie-id -> { dir, prUrl }
+const sessionWork = new Map(); // sessie-id -> { dir }
+const MAX_PRS = 10;
+
+// Alle PR's waar een sessie bij betrokken is: links in zijn antwoorden, in gh pr-commando's en in hun uitvoer.
+// Het hele transcript telt (een lange sessie is tientallen MB); we lezen het één keer en daarna alleen wat erbij kwam.
+const GH_PR_CMD = /\bgh\s+pr\s+(create|view|edit|ready|merge|checks|comment|reopen|review)\b/;
+const prScan = new Map(); // transcript -> { offset, rest, urls, cmds }
+function scanPrs(file) {
+  let st = prScan.get(file);
+  if (!st) { st = { offset: 0, rest: '', urls: [], cmds: new Set() }; prScan.set(file, st); }
+  let size = 0;
+  try { size = fs.statSync(file).size; } catch { return st.urls; }
+  if (size < st.offset) Object.assign(st, { offset: 0, rest: '', urls: [], cmds: new Set() });
+  if (size === st.offset) return st.urls;
+  const see = (list) => { for (const u of list || []) { const i = st.urls.indexOf(u); if (i >= 0) st.urls.splice(i, 1); st.urls.push(u); } };
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(4 << 20);
+    while (st.offset < size) {
+      const n = fs.readSync(fd, buf, 0, Math.min(buf.length, size - st.offset), st.offset);
+      if (!n) break;
+      st.offset += n;
+      const lines = (st.rest + buf.toString('utf8', 0, n)).split('\n');
+      st.rest = lines.pop();
+      for (const line of lines) {
+        if (!line.includes('/pull/') && !line.includes('gh pr')) continue; // snel overslaan
+        let o; try { o = JSON.parse(line); } catch { continue; }
+        if (o.isSidechain || !Array.isArray(o.message?.content)) continue;
+        for (const c of o.message.content) {
+          if (o.type === 'assistant' && c.type === 'text') see(c.text.match(PR_RE));
+          else if (o.type === 'assistant' && c.type === 'tool_use' && typeof c.input?.command === 'string' && GH_PR_CMD.test(c.input.command)) { st.cmds.add(c.id); see(c.input.command.match(PR_RE)); }
+          else if (c.type === 'tool_result' && st.cmds.has(c.tool_use_id)) see(textOf(c.content).match(PR_RE));
+        }
+      }
+      if (st.urls.length > 60) st.urls.splice(0, st.urls.length - 60);
+    }
+  } finally { fs.closeSync(fd); }
+  return st.urls;
+}
 function sessionState(meta) {
   const now = Date.now();
   const file = findTranscript(meta.sessionId);
@@ -305,11 +419,20 @@ function sessionState(meta) {
   // de echte werkmap en PR; onthouden, ook als ze later uit de staart van het transcript vallen
   const mem = sessionWork.get(meta.sessionId) || {};
   if (t.workDir) mem.dir = t.workDir;
-  if (t.prUrl) mem.prUrl = t.prUrl;
   sessionWork.set(meta.sessionId, mem);
   const work = mem.dir || meta.cwd;
   for (const d of t.workDirs || []) noteRepo(d); // telt mee voor de commitboom en het aquarium
   const branch = gitBranch(work);
+  // de PR van de branch (of anders de laatst genoemde) is het lampje; de lijst heeft alle PR's van de sessie
+  const prUrls = file ? scanPrs(file).slice(-MAX_PRS) : [];
+  const lastUrl = prUrls.at(-1);
+  const mainPr = prStatus(work, branch) || (lastUrl ? prByUrl(lastUrl) : null);
+  const prs = [], seenPr = new Set();
+  for (const p of [mainPr, ...[...prUrls].reverse().map(prByUrl)]) if (p && !seenPr.has(p.url)) {
+    seenPr.add(p.url);
+    prs.push(p.state === 'OPEN' ? { ...p, unhandled: prComments(p.url) } : p);
+  }
+  const prUnhandled = prs.reduce((n, p) => n + (p.unhandled?.count || 0), 0);
   const quiet = file ? (now - lastActivity(file)) / 1000 : 0;
   // 'shell': de beurt is klaar, maar er draait nog een achtergrondshell.
   const status = meta.status === 'shell' ? 'idle' : (meta.status || '');
@@ -349,7 +472,9 @@ function sessionState(meta) {
     lastText: t.lastText.slice(0, 280),
     repo: path.basename(work || ''),
     branch,
-    pr: prStatus(work, branch) || (mem.prUrl ? prByUrl(mem.prUrl) : null),
+    pr: mainPr,
+    prs,
+    prUnhandled, // onbeantwoorde opmerkingen over al zijn open PR's samen
     git: gitWork(work),
     recentFiles: t.recentFiles || [],
     // vastgelopen: drie of meer fouten op rij, of een tool die al een half uur loopt

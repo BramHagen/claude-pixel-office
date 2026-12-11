@@ -306,6 +306,22 @@ function repoRoot(dir) { // map met .git (map of worktree-bestand) erboven, of n
   rootCache.set(dir, { at: Date.now(), root });
   return root;
 }
+// naam van de repo uit de origin-remote, zodat een losse clone of worktree (bijv. 'infra43' in een scratchpad)
+// het hoofddeksel van zijn echte repo krijgt; zonder remote de mapnaam
+function repoName(dir) {
+  if (!dir) return '';
+  try {
+    let gitDir = path.join(dir, '.git');
+    if (fs.statSync(gitDir).isFile()) { // worktree: .git verwijst naar <repo>/.git/worktrees/<naam>
+      const m = fs.readFileSync(gitDir, 'utf8').match(/gitdir:\s*(.+)/);
+      if (m) { const wt = path.resolve(dir, m[1].trim()); gitDir = (wt.replace(/\\/g, '/').match(/^(.*\/\.git)\/worktrees\//) || [])[1] || wt; }
+    }
+    const cfg = fs.readFileSync(path.join(gitDir, 'config'), 'utf8');
+    const url = (cfg.match(/\[remote "origin"\][^[]*?url\s*=\s*(\S+)/) || [])[1];
+    if (url) return url.replace(/\.git$/, '').split(/[/:\\]/).filter(Boolean).pop();
+  } catch {}
+  return path.basename(dir);
+}
 function normPath(p, base) {
   p = String(p).trim().replace(/^["']|["']$/g, '');
   if (!p || p === '-' || /^[$%]/.test(p)) return null;
@@ -321,7 +337,7 @@ const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) 
 
 function inspect(file, cwd) {
   const pending = new Map();
-  let workDir = null;
+  let workDir = null, here = cwd;
   const workDirs = new Set();
   const seeDir = (dir) => { const r = repoRoot(dir); if (r) { workDir = r; workDirs.add(r); } };
   let lastText = '', lastStop = null, lastType = null, context = 0;
@@ -330,7 +346,10 @@ function inspect(file, cwd) {
   for (const line of readTail(file)) {
     if (!line.trim()) continue;
     let o; try { o = JSON.parse(line); } catch { continue; }
-    if (o.isSidechain || (o.type !== 'user' && o.type !== 'assistant')) continue;
+    if (o.isSidechain) continue;
+    // elke regel heeft de huidige map van de sessie (na een cd); relatieve paden horen daarbij
+    if (o.cwd) { const d = normPath(o.cwd, cwd); if (d) { here = d; seeDir(d); } }
+    if (o.type !== 'user' && o.type !== 'assistant') continue;
     const content = o.message?.content;
     lastType = o.type;
     if (o.type === 'assistant') {
@@ -344,10 +363,10 @@ function inspect(file, cwd) {
           const fp = inp.file_path || inp.notebook_path;
           if (fp) { const b = path.basename(String(fp)); const i = files.indexOf(b); if (i >= 0) files.splice(i, 1); files.push(b); }
           // waar werkt hij: de map van een bestand, een zoekpad, of cd / git -C in een shellcommando
-          if (fp) { const abs = normPath(fp, cwd); if (abs) seeDir(path.dirname(abs)); }
-          if (inp.path && (c.name === 'Glob' || c.name === 'Grep')) seeDir(normPath(inp.path, cwd));
+          if (fp) { const abs = normPath(fp, here); if (abs) seeDir(path.dirname(abs)); }
+          if (inp.path && (c.name === 'Glob' || c.name === 'Grep')) seeDir(normPath(inp.path, here));
           if (typeof inp.command === 'string') {
-            for (const m of inp.command.matchAll(DIR_RE)) seeDir(normPath(m[1], cwd));
+            for (const m of inp.command.matchAll(DIR_RE)) seeDir(normPath(m[1], here));
           }
         }
         if (c.type === 'text' && c.text.trim()) lastText = c.text.trim();
@@ -470,7 +489,7 @@ function sessionState(meta) {
     rawStatus: meta.status || '',
     nameSource: meta.nameSource || '',
     lastText: t.lastText.slice(0, 280),
-    repo: path.basename(work || ''),
+    repo: repoName(work),
     branch,
     pr: mainPr,
     prs,

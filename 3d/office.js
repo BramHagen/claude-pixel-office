@@ -90,6 +90,8 @@ let settings = (() => {
 const on = (k) => settings[k] !== false;
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch {} }
 const repoSetting = (folder) => settings.repos[folder || '?'] || {};
+// de repo waarin een sessie echt werkt (de server leest dat uit het transcript); anders de map waarin hij startte
+const repoOf = (s) => s?.repo || s?.folder || '';
 
 // ---------- materialen en blokjes ----------
 const matCache = new Map();
@@ -1077,7 +1079,7 @@ class Agent {
     this.deskIndex = deskIndex;
     this.look = lookFor(session.id);
     this.baseShirt = this.look.shirt;
-    if (repoSetting(session.folder).shirt) this.look = { ...this.look, shirt: repoSetting(session.folder).shirt };
+    if (repoSetting(repoOf(session)).shirt) this.look = { ...this.look, shirt: repoSetting(repoOf(session)).shirt };
     this.build();
     this.mode = 'idle'; this.sub = null; this.pose = 'stand';
     this.path = []; this.speed = 1.4; this.onArrive = null; this.heading = 0; this.walkPhase = 0;
@@ -1128,7 +1130,7 @@ class Agent {
   }
   // shirtkleur opnieuw zetten (per repo in te stellen)
   applyShirt() {
-    const col = (this.session && repoSetting(this.session.folder).shirt) || this.baseShirt || this.look.shirt;
+    const col = (this.session && repoSetting(repoOf(this.session)).shirt) || this.baseShirt || this.look.shirt;
     if (this.shirtCol === col) return;
     this.shirtCol = col; this.look = { ...this.look, shirt: col };
     for (const [m, f] of this.shirtParts) m.material = mat(f === 1 ? col : shade(col, f));
@@ -1144,7 +1146,9 @@ class Agent {
     this.label = el; this.bubbleEl = bubble; this.tagDot = el.querySelector('i'); this.tagText = el.querySelector('span');
   }
   setSession(s) {
+    const prevRepo = repoOf(this.session);
     this.session = s;
+    if (repoOf(s) !== prevRepo) { this.applyShirt(); this.buildHat(); } // ander project: ander hoofddeksel
     const prev = this.state;
     this.state = s.state;
     if (prev !== s.state) this.followState(false);
@@ -1841,7 +1845,7 @@ function showCard(target, mx, my) {
     cardEl.querySelector('.n').textContent = s.name;
     cardEl.querySelector('.hint').textContent = target.kind === 'desk' ? 'Klik om de terminal te openen'
       : s.state === 'coffee' ? 'Klik om mee te lopen' : 'Klik om mee te kijken op het scherm';
-    cardEl.querySelector('.m').textContent = `${s.folder || '?'} · pid ${s.pid} · ${ago(now - s.since)}`;
+    cardEl.querySelector('.m').textContent = `${repoOf(s) || '?'} · pid ${s.pid} · ${ago(now - s.since)}`;
     cardEl.querySelector('.st i').style.background = STATE_COLOR[s.state];
     cardEl.querySelector('.st span').textContent = `${STATE_TEXT[s.state]}: ${s.detail}`;
     cardEl.querySelector('.act').textContent = a.activity ? `Nu: ${a.activity}` : '';
@@ -2171,7 +2175,7 @@ function drawScreen(a) {
   ctx.fillStyle = '#2a2546'; ctx.fillRect(0, 0, W, top - 6);
   [['#ff5f57', 20], ['#febc2e', 42], ['#28c840', 64]].forEach(([c, x]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, 20, 7, 0, Math.PI * 2); ctx.fill(); });
   ctx.font = `bold 18px Consolas, monospace`; ctx.fillStyle = '#f4ecd8'; ctx.textBaseline = 'middle';
-  ctx.fillText(`${s.name}  —  ${s.folder || ''}`.slice(0, 80), 88, 21);
+  ctx.fillText(`${s.name}  —  ${repoOf(s) || ''}`.slice(0, 80), 88, 21);
   ctx.textBaseline = 'alphabetic';
 
   ctx.font = `${F}px Consolas, monospace`;
@@ -2488,11 +2492,11 @@ Agent.prototype.buildHat = function () {
   if (this.hat) { this.head.remove(this.hat); this.hat = null; }
   if (!this.session) return;
   // instellingen: hoofddeksels uit, of 'geen' voor deze repo
-  const rs = repoSetting(this.session.folder);
+  const rs = repoSetting(repoOf(this.session));
   if (!on('hats') || rs.hat === 'none') return;
   const g = new THREE.Group(); this.head.add(g); this.hat = g;
-  const style = xmasOn && on('xmasHats') ? 'santa' : holiday === 'koning' ? 'crown' : HAT_STYLES.includes(rs.hat) ? rs.hat : hatFor(this.session.folder);
-  const col = rs.hatColor || hatColorFor(this.session.folder);
+  const style = xmasOn && on('xmasHats') ? 'santa' : holiday === 'koning' ? 'crown' : HAT_STYLES.includes(rs.hat) ? rs.hat : hatFor(repoOf(this.session));
+  const col = rs.hatColor || hatColorFor(repoOf(this.session));
   const b = (w, h, d, c, x, y, z) => { const m = box(g, w, h, d, c, x, y, z); m.userData.pick = { kind: 'agent', id: this.id }; return m; };
   switch (style) {
     case 'santa': b(0.48, 0.15, 0.46, '#d42a2a', 0, 0.56, 0); b(0.52, 0.06, 0.5, '#f4f4f4', 0, 0.5, 0); b(0.26, 0.16, 0.26, '#d42a2a', 0.05, 0.7, -0.06); b(0.12, 0.12, 0.12, '#d42a2a', 0.14, 0.78, -0.12); b(0.1, 0.1, 0.1, '#ffffff', 0.2, 0.8, -0.16); break;
@@ -4667,13 +4671,13 @@ function syncSettingsUi() {
 // alle projectmappen die we kennen: van nu, van eerder en uit de vaste lijst
 function noteRepos(list) {
   let added = false;
-  for (const s of list) if (s.folder && !settings.seenRepos.includes(s.folder)) { settings.seenRepos.push(s.folder); added = true; }
+  for (const s of list) { const r = repoOf(s); if (r && !settings.seenRepos.includes(r)) { settings.seenRepos.push(r); added = true; } }
   if (added) { saveSettings(); if (!settingsEl.hidden) renderRepos(); }
   else if (!settingsEl.hidden) markLiveRepos();
 }
 function liveRepoCounts() {
   const n = new Map();
-  for (const a of agents.values()) if (!a.leaving) n.set(a.session.folder, (n.get(a.session.folder) || 0) + 1);
+  for (const a of agents.values()) if (!a.leaving) n.set(repoOf(a.session), (n.get(repoOf(a.session)) || 0) + 1);
   return n;
 }
 function updateRepo(folder, patch) {
@@ -4681,7 +4685,7 @@ function updateRepo(folder, patch) {
   for (const k of Object.keys(cur)) if (!cur[k]) delete cur[k];
   if (Object.keys(cur).length) settings.repos[folder] = cur; else delete settings.repos[folder];
   saveSettings();
-  for (const a of agents.values()) if (a.session.folder === folder) { a.applyShirt(); a.buildHat(); }
+  for (const a of agents.values()) if (repoOf(a.session) === folder) { a.applyShirt(); a.buildHat(); }
 }
 function renderRepos() {
   const box = settingsEl.querySelector('.repo-list');
@@ -4713,11 +4717,11 @@ function renderRepos() {
     };
     const hatCol = color('hatColor', hatColorFor(folder), `Kleur van het hoofddeksel voor ${folder}`);
     // shirt: automatisch heeft elke sessie zijn eigen kleur; de kiezer start op die van de eerste sessie in deze map
-    const first = [...agents.values()].find((a) => a.session.folder === folder);
+    const first = [...agents.values()].find((a) => repoOf(a.session) === folder);
     const shirt = color('shirt', first?.baseShirt || SHIRT[hash(folder) % SHIRT.length], `Shirtkleur voor ${folder}`);
     const back = Object.assign(document.createElement('button'), { type: 'button', className: 'repo-reset', textContent: '↺', title: `Alles voor ${folder} terug naar automatisch` });
     back.setAttribute('aria-label', back.title);
-    back.addEventListener('click', () => { delete settings.repos[folder]; saveSettings(); for (const a of agents.values()) if (a.session.folder === folder) { a.applyShirt(); a.buildHat(); } renderRepos(); });
+    back.addEventListener('click', () => { delete settings.repos[folder]; saveSettings(); for (const a of agents.values()) if (repoOf(a.session) === folder) { a.applyShirt(); a.buildHat(); } renderRepos(); });
     row.append(name, sel, hatCol, shirt, back);
     box.append(row);
   }

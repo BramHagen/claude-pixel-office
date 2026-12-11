@@ -151,12 +151,16 @@ function gitBranch(cwd) {
 const prCache = new Map();
 function prStatus(cwd, branch) {
   if (!cwd || !branch || ['main', 'master', 'develop'].includes(branch) || /^[0-9a-f]{7}$/.test(branch)) return null;
-  const key = `${cwd}|${branch}`;
+  return fetchPr(`${cwd}|${branch}`, branch, cwd);
+}
+// Een PR die de sessie zelf aanmaakte of noemde (link uit het transcript); werkt los van de map.
+const prByUrl = (url) => fetchPr(url, url, HERE);
+function fetchPr(key, target, cwd) {
   let c = prCache.get(key);
   if (!c) { c = { at: 0, data: null, loading: false }; prCache.set(key, c); }
   if (!c.loading && Date.now() - c.at > 60000) {
     c.loading = true;
-    execFile('gh', ['pr', 'view', branch, '--json', 'number,state,title,url,isDraft,statusCheckRollup,reviewDecision'],
+    execFile('gh', ['pr', 'view', target, '--json', 'number,state,title,url,isDraft,statusCheckRollup,reviewDecision'],
       { cwd, windowsHide: true, timeout: 20000, maxBuffer: 4 << 20 }, (err, out) => {
         c.loading = false; c.at = Date.now();
         if (err) { c.data = null; return; }
@@ -199,8 +203,43 @@ function gitWork(cwd) {
   return c.data;
 }
 
-function inspect(file) {
+// ---------- in welke repo werkt een sessie echt? ----------
+// Een sessie die in Documents start, werkt vaak in een submap (cd dashboard, git -C api, bestanden in crm/...).
+// Uit het transcript halen we de laatst gebruikte map die in een git-repo ligt, en de laatste PR-link.
+const rootCache = new Map();
+function repoRoot(dir) { // map met .git (map of worktree-bestand) erboven, of null
+  if (!dir) return null;
+  const hit = rootCache.get(dir);
+  if (hit && Date.now() - hit.at < 60000) return hit.root;
+  let root = null, d = dir;
+  for (let i = 0; i < 12; i++) {
+    if (fs.existsSync(path.join(d, '.git'))) { root = d; break; }
+    const up = path.dirname(d);
+    if (up === d) break;
+    d = up;
+  }
+  rootCache.set(dir, { at: Date.now(), root });
+  return root;
+}
+function normPath(p, base) {
+  p = String(p).trim().replace(/^["']|["']$/g, '');
+  if (!p || p === '-' || /^[$%]/.test(p)) return null;
+  if (/^~([\\/]|$)/.test(p)) p = path.join(os.homedir(), p.slice(1));
+  const m = p.match(/^\/([a-z])(\/.*)?$/i); // Git Bash: /c/Users/... -> C:/Users/...
+  if (m) p = `${m[1].toUpperCase()}:${m[2] || '/'}`;
+  return path.resolve(base || os.homedir(), p);
+}
+// mappen uit een shellcommando: cd, pushd, Set-Location, git -C
+const DIR_RE = /(?:^|[;&|(\n{]\s*|\s)(?:cd|pushd|Set-Location|sl|git\s+-C)\s+(?:-(?:Literal)?Path\s+)?("[^"]+"|'[^']+'|[^\s;&|)]+)/gi;
+const PR_RE = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g;
+const textOf = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => x.text || '').join('\n') : '');
+
+function inspect(file, cwd) {
   const pending = new Map();
+  let workDir = null, prUrl = null;
+  const workDirs = new Set();
+  const seeDir = (dir) => { const r = repoRoot(dir); if (r) { workDir = r; workDirs.add(r); } };
+  const prCmds = new Set(); // tool-ids van gh pr-commando's: hun uitvoer bevat de PR-link
   let lastText = '', lastStop = null, lastType = null, context = 0;
   let errorStreak = 0, lastError = '';
   const files = [];
@@ -217,14 +256,29 @@ function inspect(file) {
       if (Array.isArray(content)) for (const c of content) {
         if (c.type === 'tool_use') {
           pending.set(c.id, { name: c.name, at: Date.parse(o.timestamp) || 0 });
-          const fp = c.input?.file_path || c.input?.notebook_path;
+          const inp = c.input || {};
+          const fp = inp.file_path || inp.notebook_path;
           if (fp) { const b = path.basename(String(fp)); const i = files.indexOf(b); if (i >= 0) files.splice(i, 1); files.push(b); }
+          // waar werkt hij: de map van een bestand, een zoekpad, of cd / git -C in een shellcommando
+          if (fp) { const abs = normPath(fp, cwd); if (abs) seeDir(path.dirname(abs)); }
+          if (inp.path && (c.name === 'Glob' || c.name === 'Grep')) seeDir(normPath(inp.path, cwd));
+          if (typeof inp.command === 'string') {
+            for (const m of inp.command.matchAll(DIR_RE)) seeDir(normPath(m[1], cwd));
+            if (/\bgh\s+pr\s+(create|view|edit|ready|merge|checks|comment|reopen)\b/.test(inp.command)) {
+              prCmds.add(c.id);
+              const u = inp.command.match(PR_RE); if (u) prUrl = u.at(-1);
+            }
+          }
         }
-        if (c.type === 'text' && c.text.trim()) lastText = c.text.trim();
+        if (c.type === 'text' && c.text.trim()) {
+          lastText = c.text.trim();
+          const u = c.text.match(PR_RE); if (u) prUrl = u.at(-1); // "PR: https://github.com/.../pull/123"
+        }
       }
     } else if (Array.isArray(content)) {
       for (const c of content) if (c.type === 'tool_result') {
         pending.delete(c.tool_use_id);
+        if (prCmds.has(c.tool_use_id)) { const u = textOf(c.content).match(PR_RE); if (u) prUrl = u.at(-1); }
         // fouten op rij: een geslaagde tool zet de teller weer op nul
         if (c.is_error) {
           errorStreak++;
@@ -240,13 +294,22 @@ function inspect(file) {
   const last = [...pending.values()].at(-1);
   const subagents = [...pending.values()].filter((p) => p.name === 'Agent' || p.name === 'Task').length;
   return { pendingTool: last?.name ?? null, pendingAt: last?.at ?? 0, lastText, lastStop, lastType, context, subagents,
-    errorStreak, lastError, recentFiles: files.slice(-3).reverse() };
+    errorStreak, lastError, recentFiles: files.slice(-3).reverse(), workDir, workDirs: [...workDirs], prUrl };
 }
 
+const sessionWork = new Map(); // sessie-id -> { dir, prUrl }
 function sessionState(meta) {
   const now = Date.now();
   const file = findTranscript(meta.sessionId);
-  const t = file ? inspect(file) : { pendingTool: null, lastText: '', lastStop: null };
+  const t = file ? inspect(file, meta.cwd) : { pendingTool: null, lastText: '', lastStop: null };
+  // de echte werkmap en PR; onthouden, ook als ze later uit de staart van het transcript vallen
+  const mem = sessionWork.get(meta.sessionId) || {};
+  if (t.workDir) mem.dir = t.workDir;
+  if (t.prUrl) mem.prUrl = t.prUrl;
+  sessionWork.set(meta.sessionId, mem);
+  const work = mem.dir || meta.cwd;
+  for (const d of t.workDirs || []) noteRepo(d); // telt mee voor de commitboom en het aquarium
+  const branch = gitBranch(work);
   const quiet = file ? (now - lastActivity(file)) / 1000 : 0;
   // 'shell': de beurt is klaar, maar er draait nog een achtergrondshell.
   const status = meta.status === 'shell' ? 'idle' : (meta.status || '');
@@ -284,9 +347,10 @@ function sessionState(meta) {
     rawStatus: meta.status || '',
     nameSource: meta.nameSource || '',
     lastText: t.lastText.slice(0, 280),
-    branch: gitBranch(meta.cwd),
-    pr: prStatus(meta.cwd, gitBranch(meta.cwd)),
-    git: gitWork(meta.cwd),
+    repo: path.basename(work || ''),
+    branch,
+    pr: prStatus(work, branch) || (mem.prUrl ? prByUrl(mem.prUrl) : null),
+    git: gitWork(work),
     recentFiles: t.recentFiles || [],
     // vastgelopen: drie of meer fouten op rij, of een tool die al een half uur loopt
     stuck: state !== 'working' ? null

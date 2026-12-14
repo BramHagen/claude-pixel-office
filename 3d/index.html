@@ -194,6 +194,11 @@
   .pr-unh { font-size: 11px; font-weight: 700; color: var(--amber); }
   .pr-unh-item { font-size: 11px; color: #e8d6a8; padding-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pr-labels { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pr-sec { margin: 10px 0 0; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--brass); }
+  .pr-sec:first-child { margin-top: 0; }
+  .pr-sec.act { color: var(--red); }
+  .pr-sec.ready { color: var(--green); }
+  .pr-sess { font-size: 11px; color: #9a94b8; }
   .pr-labels em { font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 6px; box-shadow: 0 0 0 1px #000; }
 
   /* instellingenmenu linksonder */
@@ -326,7 +331,8 @@
   <h3>Aan de muren en in de ruimte</h3>
   <ul>
     <li><b>Whiteboard</b>: wie typt, pauze heeft of wacht, plus de tokens van vandaag.</li>
-    <li><b>Meter boven het whiteboard</b>: je sessielimiet (5 uur) en weeklimiet, met resettijd. Groen tot 60%, daarna amber, vanaf 85% rood.</li>
+    <li><b>PR-bord</b> (linkermuur, links van het whiteboard, tussen de posters): al je open PR's, in alle repo's en ook zonder sessie, als plakbriefjes in vier kolommen: concept, wacht (op CI of een review), actie nodig (CI rood, wijzigingen gevraagd, conflict of onbeantwoorde opmerkingen) en klaar (goedgekeurd, checks groen). Kleur = de repo. Punaise = shirtkleur van de sessie die eraan werkt, grijs = geen sessie. Rood streepje = CI rood of conflict, geel uitroepteken = onbeantwoorde opmerkingen. Een briefje dat langer dan 3 dagen open staat krult om en vergeelt. Gemerged: het briefje vliegt naar het aquarium. Klik om in te zoomen; klik dan op een briefje om de PR te openen.</li>
+    <li><b>Sessiemeter boven de klok</b>: je sessielimiet (5 uur) en weeklimiet, met resettijd. Groen tot 60%, daarna amber, vanaf 85% rood.</li>
     <li><b>Klok</b>: de tijd, je werkdag als tijdlijn, en wie sinds wanneer er is.</li>
     <li><b>Groen bord met beker</b>: de kantoorprijzen van vandaag.</li>
     <li><b>Kapstok bij de deur</b>: sessies die vandaag naar huis gingen.</li>
@@ -345,7 +351,7 @@
     <li>Poppetje dat werkt of wacht: meekijken op zijn scherm.</li>
     <li>Poppetje met pauze: meelopen in de eerste persoon.</li>
     <li>Bureau: zijn terminal openen. Vrij bureau: nieuwe sessie.</li>
-    <li>Whiteboard, klok, meter, prijzenbord, kapstok, neon, prikbord, de posters en het dartbord: inzoomen. Terug met Esc.</li>
+    <li>Whiteboard, PR-bord, klok, meter, prijzenbord, kapstok, neon, prikbord, de posters en het dartbord: inzoomen. Terug met Esc.</li>
     <li>Instellingen (linksonder): alles hierboven los aan of uit zetten.</li>
   </ul>
 </div>

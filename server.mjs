@@ -166,6 +166,17 @@ function ghRun(args, cwd, cb) {
     }
   })();
 }
+// checks van gh pr view (statusCheckRollup) of graphql (CheckRun/StatusContext): zelfde velden
+function checkSummary(list) {
+  const checks = list || [], states = checks.map((x) => x.conclusion || x.state || x.status || '');
+  return {
+    total: checks.length,
+    passed: states.filter((s) => /SUCCESS|NEUTRAL|SKIPPED/i.test(s)).length,
+    failed: states.filter((s) => /FAIL|ERROR|CANCEL|TIMED_OUT|ACTION_REQUIRED/i.test(s)).length,
+    pending: states.filter((s) => /PENDING|IN_PROGRESS|QUEUED|EXPECTED|WAITING|REQUESTED/i.test(s)).length,
+    failedNames: checks.filter((x, i) => /FAIL|ERROR|CANCEL|TIMED_OUT|ACTION_REQUIRED/i.test(states[i])).map((x) => x.name || x.context || '?'),
+  };
+}
 function fetchPr(key, target, cwd) {
   let c = prCache.get(key);
   if (!c) { c = { at: 0, data: null, loading: false }; prCache.set(key, c); }
@@ -177,9 +188,7 @@ function fetchPr(key, target, cwd) {
         c.loading = false; c.at = Date.now();
         if (err) { c.data = null; return; }
         try {
-          const j = JSON.parse(out), checks = j.statusCheckRollup || [];
-          const states = checks.map((x) => x.conclusion || x.state || x.status || '');
-          const failedNames = checks.filter((x, i) => /FAIL|ERROR|CANCEL|TIMED_OUT|ACTION_REQUIRED/i.test(states[i])).map((x) => x.name || x.context || '?');
+          const j = JSON.parse(out);
           const reviews = j.latestReviews || [];
           const who = (st) => reviews.filter((r) => r.state === st).map((r) => r.author?.login || '?');
           c.data = {
@@ -187,13 +196,7 @@ function fetchPr(key, target, cwd) {
             repo: (String(j.url).match(/github\.com\/[^/]+\/([^/]+)\/pull/) || [])[1] || '', branch: j.headRefName || '',
             labels: (j.labels || []).map((l) => ({ name: l.name, color: l.color })),
             approvals: who('APPROVED'), changesRequested: who('CHANGES_REQUESTED'), commented: who('COMMENTED'),
-            checks: {
-              total: checks.length,
-              passed: states.filter((s) => /SUCCESS|NEUTRAL|SKIPPED/i.test(s)).length,
-              failed: states.filter((s) => /FAIL|ERROR|CANCEL|TIMED_OUT|ACTION_REQUIRED/i.test(s)).length,
-              pending: states.filter((s) => /PENDING|IN_PROGRESS|QUEUED|EXPECTED|WAITING|REQUESTED/i.test(s)).length,
-              failedNames,
-            },
+            checks: checkSummary(j.statusCheckRollup),
           };
         } catch { c.data = null; }
       });
@@ -231,12 +234,12 @@ const COMMENTS_Q = `query($o:String!,$r:String!,$n:Int!){viewer{login} repositor
   comments(last:60){nodes{author{login __typename} createdAt body url}}
   reviews(last:60){nodes{author{login __typename} state body submittedAt url comments(first:1){totalCount}}}}}}`;
 const commentCache = new Map();
-function prComments(url) {
+function prComments(url, maxAge = 60000) { // het PR-bord vraagt alle open PR's: die mogen wat ouder zijn
   const m = String(url).match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
   if (!m) return null;
   let c = commentCache.get(url);
   if (!c) { c = { at: 0, data: null, loading: false }; commentCache.set(url, c); }
-  if (!c.loading && Date.now() - c.at > 60000) {
+  if (!c.loading && Date.now() - c.at > maxAge) {
     c.loading = true;
     ghRun(['api', 'graphql', '-F', `o=${m[1]}`, '-F', `r=${m[2]}`, '-F', `n=${m[3]}`, '-f', `query=${COMMENTS_Q}`], HERE, (err, out) => {
       c.loading = false; c.at = Date.now();
@@ -586,7 +589,7 @@ function dayReport() {
   for (const s of byId.values()) s.tokens = sessionTokens(s.id);
   const commits = commitsToday();
   return { day: currentDay, now, sessions: [...byId.values()], totals, tokens: tokenTotals(), window: tokenWindow(), limits: planLimits(),
-    fish: weekFish(), commits: { count: commits.length, last: commits.slice(-5) } };
+    fish: weekFish(), commits: { count: commits.length, last: commits.slice(-5) }, openPrs: myOpenPrs() };
 }
 // Je echte plan-limieten: de statusregel (statusline.mjs) schrijft ze naar data/limits.json.
 function planLimits() {
@@ -632,6 +635,48 @@ function weekFish() { // gemergde PR's van jou sinds maandag, via gh (zoals de P
     }
   }
   return fishCache.list;
+}
+// ---------- PR-bord: al je open PR's, in alle repo's, ook zonder sessie (één graphql-zoekopdracht, 2 min gecachet) ----------
+const OPEN_PRS_Q = `query{search(query:"is:pr is:open author:@me archived:false", type:ISSUE, first:60){nodes{... on PullRequest{
+  number title url isDraft createdAt updatedAt headRefName baseRefName reviewDecision mergeable mergeStateStatus repository{name}
+  labels(first:8){nodes{name color}} latestReviews(first:20){nodes{state author{login}}}
+  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:60){nodes{__typename ... on CheckRun{name conclusion status} ... on StatusContext{context state}}}}}}}}}}}`;
+let openPrCache = { at: 0, loading: false, list: null, gone: [] };
+function openPrOf(n) {
+  const reviews = n.latestReviews?.nodes || [];
+  const who = (st) => reviews.filter((r) => r.state === st).map((r) => r.author?.login || '?');
+  return {
+    number: n.number, state: 'OPEN', title: n.title, url: n.url, draft: !!n.isDraft, review: n.reviewDecision || null,
+    repo: n.repository?.name || '', branch: n.headRefName || '', base: n.baseRefName || '', createdAt: n.createdAt, updatedAt: n.updatedAt,
+    conflict: n.mergeable === 'CONFLICTING', mergeState: n.mergeStateStatus || null,
+    labels: (n.labels?.nodes || []).map((l) => ({ name: l.name, color: l.color })),
+    approvals: who('APPROVED'), changesRequested: who('CHANGES_REQUESTED'), commented: who('COMMENTED'),
+    checks: checkSummary(n.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes),
+  };
+}
+function myOpenPrs() {
+  if (!openPrCache.loading && Date.now() - openPrCache.at > 2 * 60 * 1000) {
+    openPrCache.loading = true;
+    ghRun(['api', 'graphql', '-f', `query=${OPEN_PRS_Q}`], HERE, (err, out) => {
+      openPrCache.loading = false; openPrCache.at = Date.now();
+      if (err) return; // vorige stand houden
+      let list;
+      try { list = JSON.parse(out).data.search.nodes.filter((n) => n?.url).map(openPrOf); } catch { return; }
+      const open = new Set(list.map((p) => p.url));
+      // verdwenen van het bord: gemerged (dan meteen een visje) of gesloten?
+      for (const p of openPrCache.list || []) {
+        if (open.has(p.url)) continue;
+        const g = { url: p.url, state: null, at: Date.now() };
+        openPrCache.gone.push(g);
+        fishCache.at = 0;
+        ghRun(['pr', 'view', p.url, '--json', 'state'], HERE, (e, o) => { try { g.state = JSON.parse(o).state; } catch { g.state = 'UNKNOWN'; } });
+      }
+      openPrCache.gone = openPrCache.gone.filter((g) => Date.now() - g.at < 15 * 60 * 1000 && !open.has(g.url));
+      openPrCache.list = list;
+    });
+  }
+  if (!openPrCache.list) return null;
+  return { at: openPrCache.at, list: openPrCache.list.map((p) => ({ ...p, unhandled: prComments(p.url, 3 * 60 * 1000) })), gone: openPrCache.gone };
 }
 let commitCache = { at: 0, loading: false, list: [], n: 0 };
 function commitsToday() { // jouw commits van vandaag (op auteursdatum, dus een rebase telt niet opnieuw)

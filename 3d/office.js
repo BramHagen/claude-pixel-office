@@ -76,7 +76,7 @@ const SETTING_DEFAULTS = {
   labels: true, talk: true, xmas: 'auto', xmasHats: true, holidays: true, snacks: true,
   lamp: true, ring: true, holo: true, prLight: true, prComments: true, papers: true, tray: true, trayWarn: true, phone: true, rack: true, deskMug: true, sparks: true,
   hats: true, badges: true, interns: true, waitRank: true, stuck: true, urgent: true, celebrate: true, doze: true,
-  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
+  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
 };
 let settings = (() => {
   let s = null;
@@ -197,23 +197,33 @@ const CHAT_PAIRS = [];
 let windowTex = null, clockTex = null, boardTex = null, wallPickables = [];
 // Plekken aan de muur om op in te zoomen (midden van het vlak en welke kant het op kijkt).
 const WALL_ITEMS = {
-  board: { center: new THREE.Vector3(0.065, 1.75, 4.9), normal: new THREE.Vector3(1, 0, 0), w: 2.24, h: 1.12, title: 'Whiteboard' },
-  clock: { center: new THREE.Vector3(5.2, 1.95, 0.04), normal: new THREE.Vector3(0, 0, 1), w: 0.62, h: 0.62, title: 'Klok' },
-  neon: { center: new THREE.Vector3(0.075, 1.95, 8.75), normal: new THREE.Vector3(1, 0, 0), w: 2.5, h: 0.8, title: 'AdCalls' },
+  // de z van alles op de linkermuur zet layoutLeftWall() bij het bouwen
+  board: { center: new THREE.Vector3(0.065, 1.8, 5.1), normal: new THREE.Vector3(1, 0, 0), w: 2.0, h: 1.25, title: 'Whiteboard' },
+  prBoard: { center: new THREE.Vector3(0.06, 1.8, 8.75), normal: new THREE.Vector3(1, 0, 0), w: 1.9, h: 1.15, title: 'PR-bord' }, // kurk; met de lijst 2.0 x 1.25
+  clock: { center: new THREE.Vector3(5.2, 1.78, 0.04), normal: new THREE.Vector3(0, 0, 1), w: 0.62, h: 0.62, title: 'Klok' },
+  neon: { center: new THREE.Vector3(0.075, 1.8, 2.28), normal: new THREE.Vector3(1, 0, 0), w: 2.0, h: 1.25, title: 'AdCalls' },
   awards: { center: new THREE.Vector3(9.45, 1.75, 0.052), normal: new THREE.Vector3(0, 0, 1), w: 1.0, h: 0.8, title: 'Kantoorprijzen' },
-  tokens: { center: new THREE.Vector3(0.058, 2.58, 4.9), normal: new THREE.Vector3(1, 0, 0), w: 2.0, h: 0.36, title: '5-uursvenster' },
+  tokens: { center: new THREE.Vector3(5.2, 2.5, 0.058), normal: new THREE.Vector3(0, 0, 1), w: 1.3, h: 0.3, title: '5-uursvenster' }, // tussen de ramen, boven de klok
   coats: { center: new THREE.Vector3(0.24, 1.2, 0.3), normal: new THREE.Vector3(1, 0, 1).normalize(), w: 0.7, h: 1.9, title: 'Kapstok' },
   legend: { center: new THREE.Vector3(11.6, 2.0, 0.052), normal: new THREE.Vector3(0, 0, 1), w: 0.95, h: 0.65, title: 'Legenda' },
   // de dev-posters op de linkermuur
   posterDeploy: { center: new THREE.Vector3(0.052, 1.8, 6.78), normal: new THREE.Vector3(1, 0, 0), w: 0.62, h: 0.9, title: 'Niet deployen op vrijdag', poster: true },
-  posterMachine: { center: new THREE.Vector3(0.052, 1.8, 3.05), normal: new THREE.Vector3(1, 0, 0), w: 0.62, h: 0.9, title: 'Werkt op mijn machine', poster: true },
-  posterDns: { center: new THREE.Vector3(0.052, 1.8, 2.15), normal: new THREE.Vector3(1, 0, 0), w: 0.62, h: 0.9, title: 'Het is altijd DNS', poster: true },
-  posterFeature: { center: new THREE.Vector3(0.052, 1.8, 1.0), normal: new THREE.Vector3(1, 0, 0), w: 0.62, h: 0.9, title: 'Geen bug, maar een feature', poster: true },
+  posterMachine: { center: new THREE.Vector3(0.052, 1.8, 3.7), normal: new THREE.Vector3(1, 0, 0), w: 0.62, h: 0.9, title: 'Werkt op mijn machine', poster: true },
+  posterFeature: { center: new THREE.Vector3(0.052, 1.8, 0.85), normal: new THREE.Vector3(1, 0, 0), w: 0.62, h: 0.9, title: 'Geen bug, maar een feature', poster: true },
   posterHard: { center: new THREE.Vector3(0.052, 1.8, 10.7), normal: new THREE.Vector3(1, 0, 0), w: 0.62, h: 0.9, title: 'Er zijn 2 moeilijke dingen', poster: true },
   aquarium: { center: new THREE.Vector3(17.25, 1.07, 8.35), normal: new THREE.Vector3(-1, 0, 0), w: 1.3, h: 0.6, title: 'Aquarium', poster: true },
   commitTree: { center: new THREE.Vector3(8.45, 0.7, 11), normal: new THREE.Vector3(1, 0, 1).normalize(), w: 0.55, h: 0.95, title: 'Commitboom', poster: true },
   dartboard: { center: new THREE.Vector3(10.52, 1.72, 0.06), normal: new THREE.Vector3(0, 0, 1), w: 0.6, h: 0.6, title: 'Dartbord', poster: true },
 };
+// Linkermuur: vier posters en drie even grote borden (neon, whiteboard, PR-bord), overal dezelfde ruimte ertussen.
+const WALL_BOARD = { w: 2.0, h: 1.25, y: 1.8 };
+const LEFT_WALL = [['posterFeature', 0.62], ['neon', WALL_BOARD.w], ['posterMachine', 0.62], ['board', WALL_BOARD.w], ['posterDeploy', 0.62], ['prBoard', WALL_BOARD.w], ['posterHard', 0.62]];
+function layoutLeftWall() { // van na de kapstok tot voor de plant in de hoek; de muur groeit mee met het aantal rijen
+  const from = 0.62, to = FD - 0.7, used = LEFT_WALL.reduce((sum, [, w]) => sum + w, 0), gap = (to - from - used) / (LEFT_WALL.length + 1);
+  let z = from + gap;
+  for (const [kind, w] of LEFT_WALL) { WALL_ITEMS[kind].center.z = z + w / 2; z += w + gap; }
+  NEON.z = WALL_ITEMS.neon.center.z;
+}
 let focus = null; // ingezoomd: whiteboard, klok, scherm van een agent, of meelopen (fp)
 // Eén gedeeld beeldscherm-plaatje: de chat van de agent waar je naar kijkt.
 const screenTex = canvasTexture(1024, 652, () => {}, true);
@@ -336,7 +346,7 @@ function drawBoard() {
   if (snack) { ctx.fillStyle = '#c0282d'; ctx.font = `bold 22px ${MARKER}`; ctx.fillText(snack === 'lunch' ? 'lunch: broodje kroket!' : 'borrel: patat & frikandel!', 34, 110); }
 
   // lijst met sessies
-  const x0 = 375, rowH = 60, maxRows = 6;
+  const x0 = 375, rowH = 60, maxRows = Math.floor((H - 180) / rowH);
   if (!sessions.length) { ctx.fillStyle = '#5a6190'; ctx.font = `30px ${MARKER}`; ctx.fillText('Niemand op kantoor.', x0, 170); }
   sessions.slice(0, maxRows).forEach((s, i) => {
     const y = 140 + i * rowH;
@@ -355,7 +365,7 @@ function drawBoard() {
   tex.needsUpdate = true;
 }
 
-// ---------- AdCalls-neonbord (links van het whiteboard) ----------
+// ---------- AdCalls-neonbord (rechts van het whiteboard, tussen twee posters) ----------
 // Vormen letterlijk uit het AdCalls-logo (viewBox 204 x 45).
 const LOGO = {
   mark: [
@@ -378,7 +388,7 @@ const LOGO = {
 };
 // buis-kleur (gloed) en de witte kern van de buis
 const NEON_COLORS = { blue: ['#2f6bff', '#cfe0ff'], beige: ['#ffc98a', '#fff3e0'], sky: ['#7fc0ff', '#eef7ff'], word: ['#8fbfff', '#ffffff'] };
-const NEON = { z: 8.75, y: 1.95, w: 2.3 };
+const NEON = { z: 2.28, y: WALL_BOARD.y, w: 1.8 }; // het logo; de achterplaat is zo groot als de borden, z volgt uit layoutLeftWall()
 let neonTex = null, neonMat = null;
 const neonLight = new THREE.PointLight('#3d7bff', 0, 5, 1.4);
 scene.add(neonLight);
@@ -403,8 +413,9 @@ function drawNeon(ctx, W, H) {
 function buildNeon(parent) {
   const h = NEON.w * 256 / 1024;
   // donker acrylpaneel met vier afstandhouders
-  box(parent, 0.03, h + 0.16, NEON.w + 0.14, '#120e24', 0.035, NEON.y, NEON.z, { cast: false });
-  for (const dz of [-1, 1]) for (const dy of [-1, 1]) box(parent, 0.06, 0.04, 0.04, '#b8c0cc', 0.07, NEON.y + dy * (h / 2 + 0.03), NEON.z + dz * (NEON.w / 2 + 0.02), { cast: false });
+  const panel = box(parent, 0.03, WALL_BOARD.h, WALL_BOARD.w, '#120e24', 0.035, NEON.y, NEON.z, { cast: false });
+  panel.userData.pick = { kind: 'neon' }; wallPickables.push(panel);
+  for (const dz of [-1, 1]) for (const dy of [-1, 1]) box(parent, 0.06, 0.04, 0.04, '#b8c0cc', 0.07, NEON.y + dy * (WALL_BOARD.h / 2 - 0.07), NEON.z + dz * (WALL_BOARD.w / 2 - 0.07), { cast: false });
   if (!neonTex) neonTex = canvasTexture(1024, 256, drawNeon, true);
   neonMat = new THREE.MeshBasicMaterial({ map: neonTex.tex, transparent: true, depthWrite: false });
   const sign = plane(parent, NEON.w, h, neonMat, 0.075, NEON.y, NEON.z, 0, Math.PI / 2);
@@ -544,16 +555,6 @@ const PAINT = {
     ctx.strokeStyle = '#5fd35f'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(cx - 6, 57); ctx.lineTo(cx - 2, 61); ctx.lineTo(cx + 6, 53); ctx.stroke();
     ctx.fillStyle = '#f5c542'; ctx.font = 'bold 9px Consolas, monospace'; ctx.fillText('dus prima.', w / 2, h - 10);
   },
-  dns(ctx, w, h) { // "Het is altijd DNS"
-    ctx.fillStyle = '#5a1f1f'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#f4ecd8'; ctx.font = 'bold 10px Consolas, monospace'; ctx.textAlign = 'center';
-    ctx.fillText('HET IS', w / 2, 14); ctx.fillText('ALTIJD', w / 2, 27);
-    ctx.fillStyle = '#f5c542'; ctx.font = 'bold 22px Consolas, monospace'; ctx.fillText('DNS', w / 2, 55);
-    ctx.fillStyle = '#c0504a'; ctx.fillRect(10, 64, w - 20, 1);
-    ctx.fillStyle = '#f4ecd8'; ctx.font = '7px Consolas, monospace';
-    ctx.fillText('Geen DNS, zei je?', w / 2, 76); ctx.fillText('Kan geen DNS zijn.', w / 2, 86);
-    ctx.fillStyle = '#f5c542'; ctx.font = 'bold 7px Consolas, monospace'; ctx.fillText('Het was DNS.', w / 2, 97);
-  },
   cork(ctx, w, h) { // prikbord met briefjes
     ctx.fillStyle = '#b98a55'; ctx.fillRect(0, 0, w, h);
     let seed = 11; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -627,15 +628,15 @@ function drawCatBubble(cam, dt) {
 function buildDecor(parent) {
   fairy.length = 0;
   // achterwand: tussen de ramen, naast de klok, prikbord, bordje boven de deur, naast de koelkast
-  const hard = painting(parent, 'left', 10.7, 1.8, 0.62, 0.9, 'hard', [72, 104], null); // linkermuur, links van het neon
+  const hard = painting(parent, 'left', WALL_ITEMS.posterHard.center.z, 1.8, 0.62, 0.9, 'hard', [72, 104], null); // linkermuur, links van het PR-bord
   hard.userData.pick = { kind: 'posterHard' }; wallPickables.push(hard);
   const cork = painting(parent, 'back', 11.6, 2.0, 0.95, 0.65, 'cork', [128, 88], '#8b5a2b');
   cork.userData.pick = { kind: 'legend' }; wallPickables.push(cork); // prikbord = de legenda
   painting(parent, 'back', 0.95, 2.52, 0.66, 0.2, 'exit', [104, 32], '#e8e8e8');
   // linkerwand: duinen bij de deur, poster tussen bord en neon, De Stijl boven de plant
-  // twee dev-grappen rechts van het whiteboard (in plaats van de duinen en de ruimte), De Stijl is weg
-  for (const [z, kind, res, pickKind] of [[1.0, 'feature', [72, 104], 'posterFeature'], [2.15, 'dns', [72, 104], 'posterDns'], [3.05, 'machine', [72, 104], 'posterMachine'], [6.78, 'poster', [72, 104], 'posterDeploy']]) {
-    const m = painting(parent, 'left', z, 1.8, 0.62, 0.9, kind, res, null);
+  // dev-grappen rechts van het whiteboard, met het neonbord ertussen (waar de DNS-poster hing)
+  for (const [kind, res, pickKind] of [['feature', [72, 104], 'posterFeature'], ['machine', [72, 104], 'posterMachine'], ['poster', [72, 104], 'posterDeploy']]) {
+    const m = painting(parent, 'left', WALL_ITEMS[pickKind].center.z, 1.8, 0.62, 0.9, kind, res, null);
     m.userData.pick = { kind: pickKind }; wallPickables.push(m); // klik = inzoomen
   }
   // lichtjes langs de bovenrand
@@ -753,6 +754,7 @@ function buildOffice(nRows) {
   desks.length = 0; obstacles.length = 0;
   rows = nRows;
   FD = Math.max(11, 2.7 + (rows - 1) * 3.2 + 2.6);
+  layoutLeftWall();
 
   // sokkel en vloeren
   box(env, FW + 0.25, 0.5, FD + 0.25, C.base, FW / 2 - 0.125, -0.25, FD / 2 - 0.125, { cast: false });
@@ -790,17 +792,18 @@ function buildOffice(nRows) {
   box(env, 1.0, 0.02, 0.6, '#4a3d2f', 0.95, 0.011, 0.5, { cast: false });
   // klok en whiteboard
   clockTex = canvasTexture(64, 64, (ctx, w) => drawClock(ctx, w));
-  const clockMesh = plane(env, 0.62, 0.62, new THREE.MeshBasicMaterial({ map: clockTex.tex, transparent: true }), 5.2, 1.95, 0.04); // tussen de ramen
-  const boardFrame = box(env, 0.06, 1.12, 2.24, '#d8d8de', 0.03, 1.75, 4.9, { cast: false });
-  boardTex = canvasTexture(1024, 512, () => {}, true);
-  const boardMesh = plane(env, 2.1, 1.02, new THREE.MeshBasicMaterial({ map: boardTex.tex }), 0.065, 1.75, 4.9, 0, Math.PI / 2);
+  const clockMesh = plane(env, 0.62, 0.62, new THREE.MeshBasicMaterial({ map: clockTex.tex, transparent: true }), 5.2, WALL_ITEMS.clock.center.y, 0.04); // tussen de ramen, onder de sessiemeter
+  const wbZ = WALL_ITEMS.board.center.z;
+  const boardFrame = box(env, 0.06, WALL_BOARD.h, WALL_BOARD.w, '#d8d8de', 0.03, WALL_BOARD.y, wbZ, { cast: false });
+  boardTex = canvasTexture(1024, 616, () => {}, true);
+  const boardMesh = plane(env, WALL_BOARD.w - 0.12, WALL_BOARD.h - 0.12, new THREE.MeshBasicMaterial({ map: boardTex.tex }), 0.065, WALL_BOARD.y, wbZ, 0, Math.PI / 2);
   boardMesh.userData.pick = boardFrame.userData.pick = { kind: 'board' };
   clockMesh.userData.pick = { kind: 'clock' };
   wallPickables = [boardMesh, boardFrame, clockMesh];
   buildNeon(env);
   buildDecor(env);
   buildExtrasEnv(env); // pingpongtafel, kerstboom, snacks, kantoorprijzen
-  box(env, 0.12, 0.04, 1.2, '#9a9aa6', 0.08, 1.17, 4.9, { cast: false });
+  box(env, 0.12, 0.04, 1.0, '#9a9aa6', 0.08, WALL_BOARD.y - WALL_BOARD.h / 2 - 0.03, WALL_ITEMS.board.center.z, { cast: false }); // stiftenbakje onder het whiteboard
 
   // keuken
   const K = { white: '#e7e1d3', top: '#3a3a44' };
@@ -1788,7 +1791,6 @@ function showCard(target, mx, my) {
     legend: ['Prikbord', 'Hier staat wat alle lampjes, briefjes en tekens betekenen', 'Klik voor de legenda'],
     posterDeploy: ['Poster', 'Niet deployen op vrijdag', 'Klik om in te zoomen'],
     posterMachine: ['Poster', 'Werkt op mijn machine', 'Klik om in te zoomen'],
-    posterDns: ['Poster', 'Het is altijd DNS', 'Klik om in te zoomen'],
     posterFeature: ['Poster', 'Geen bug, maar een feature', 'Klik om in te zoomen'],
     posterHard: ['Poster', 'Er zijn 2 moeilijke dingen', 'Klik om in te zoomen'],
     aquarium: ['Aquarium', `${fishList().length} PR${fishList().length === 1 ? '' : "'s"} gemerged deze week, één visje per PR (grote PR = grote vis)`, fishList().length ? `Nieuwste: #${fishList().at(-1).number} ${fishList().at(-1).title}`.slice(0, 80) : 'Klik om in te zoomen'],
@@ -1796,6 +1798,11 @@ function showCard(target, mx, my) {
     dartboard: ['Dartbord', dartGame ? `${shortName(dartGame.a.session.name)} ${dartGame.score.get(dartGame.a)} – ${dartGame.score.get(dartGame.b)} ${shortName(dartGame.b.session.name)} (ronde ${Math.min(3, dartGame.round)} van 3)` : (lastDarts || 'Nog niet gespeeld vandaag'), 'Klik om in te zoomen'],
     coats: ['De kapstok', `${closedToday().length} sessie${closedToday().length === 1 ? '' : 's'} vandaag naar huis`, 'Klik om terug te lezen wat ze deden'],
   };
+  if (target.kind === 'prBoard') {
+    const n = prNoteAt(target.uv), list = openPrList();
+    if (n) { const a = prAgent(n.pr.url); simple.prBoard = [`${n.pr.repo} #${n.pr.number}`, `${n.pr.title} · ${prReason(n.pr)}`, `${a ? `Sessie: ${shortName(a.session.name)}` : 'Geen sessie bezig'} · klik om in te zoomen`]; }
+    else { const c = list && prColumns(list); simple.prBoard = ['PR-bord', list ? `${list.length} open PR${list.length === 1 ? '' : "'s"} · ${c.act.length} actie nodig · ${c.ready.length} klaar` : "PR's ophalen…", 'Klik om in te zoomen']; }
+  }
   if (target.kind === 'pr') {
     const id = desks[target.index]?.occupant, s = id && agents.get(id)?.session;
     const n = s?.prs?.length || (s?.pr ? 1 : 0), open = on('prComments') ? s?.prUnhandled || 0 : 0;
@@ -1888,6 +1895,7 @@ function pickAt(x, y) {
   ray.setFromCamera(ndc, camera);
   const objs = focus ? wallPickables : [...[...agents.values()].filter((a) => !a.leaving).map((a) => a.root), ...desks.map((d) => d.group), ...wallPickables];
   const hit = ray.intersectObjects(objs, true).find((h) => h.object.userData.pick && shown(h.object));
+  if (hit?.object.userData.pickUv && hit.uv) return { ...hit.object.userData.pick, uv: hit.uv.clone() }; // welk briefje
   return hit ? hit.object.userData.pick : null;
 }
 function setHover(target, mouse) {
@@ -1907,8 +1915,9 @@ canvas.addEventListener('pointerdown', (e) => { downAt = { x: e.clientX, y: e.cl
 canvas.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5 || e.button !== 0) return;
   const target = pickAt(e.clientX, e.clientY);
-  if (target?.kind !== 'pr') closePrPanel();
+  if (target?.kind !== 'pr' && focus?.kind !== 'prBoard') closePrPanel();
   if (focus) {
+    if (focus.kind === 'prBoard' && target?.kind === 'prBoard' && !focus.anim) { const n = prNoteAt(target.uv); if (n) window.open(n.pr.url, '_blank', 'noopener'); return; }
     // meelopen en meekijken: klikken doet niets (slepen kijkt rond); bord en klok: klik ernaast = terug
     if (focus.kind !== 'fp' && focus.kind !== 'screen' && !focus.anim && target?.kind !== focus.kind) exitFocus();
     return;
@@ -1949,10 +1958,13 @@ function focusView(kind) {
   const item = WALL_ITEMS[kind], a = innerWidth / innerHeight, wide = innerWidth > 760;
   const target = item.center.clone();
   let zoom;
-  if (kind === 'tokens' || kind === 'coats') {
+  if (kind === 'prBoard') { // bord links, de lijst rechts
+    zoom = wide ? Math.min(viewSize / (item.h * 1.2), (viewSize * a) / (item.w * 1.75)) : Math.min(viewSize / (item.h * 1.3), (viewSize * a) / (item.w * 1.12));
+    if (wide) target.z -= ((viewSize * a) / zoom) * 0.17;
+  } else if (kind === 'tokens' || kind === 'coats') {
     // links het voorwerp, rechts een paneel (zoals bij de klok); op de linkerwand is 'rechts' de -z-kant
     zoom = kind === 'tokens' ? Math.min(viewSize / (item.h * 5), (viewSize * a) / (item.w * 2.4)) : viewSize / (item.h * 2.1);
-    if (wide) target.z -= ((viewSize * a) / zoom) * 0.2;
+    if (wide) { const d = ((viewSize * a) / zoom) * 0.2; if (item.normal.x) target.z -= d; else target.x += d; }
   } else if (kind === 'board' || kind === 'neon' || kind === 'awards' || item.poster) {
     const m = kind === 'neon' ? [2.2, 1.5] : kind === 'awards' ? [1.25, 1.2] : item.poster ? [1.2, 1.3] : [1.35, 1.12];
     zoom = Math.min(viewSize / (item.h * m[0]), (viewSize * a) / (item.w * m[1]));
@@ -1982,7 +1994,7 @@ function enterFocus(kind, extra = {}) {
   focus.anim.to = focusView(kind);
   const who = focus.agentId && agents.get(focus.agentId) ? shortName(agents.get(focus.agentId).session.name) : '';
   document.getElementById('focus-title').textContent =
-    kind === 'board' ? 'Whiteboard: wie doet wat' : kind === 'clock' ? 'Klok: sinds wanneer' : kind === 'neon' ? 'AdCalls' : kind === 'awards' ? 'Kantoorprijzen van vandaag' : kind === 'tokens' ? 'Je 5-uursvenster' : kind === 'coats' ? 'Wie is er vandaag naar huis' : kind === 'legend' ? 'Legenda: wat betekent alles' : kind === 'dartboard' ? 'Dartbord' : kind === 'aquarium' ? `Aquarium: ${fishList().length} PR's gemerged deze week` : kind === 'commitTree' ? `Commitboom: ${commitCount()} commits vandaag` : WALL_ITEMS[kind]?.poster ? `Poster: ${WALL_ITEMS[kind].title}` : `Scherm van ${who}`;
+    kind === 'board' ? 'Whiteboard: wie doet wat' : kind === 'clock' ? 'Klok: sinds wanneer' : kind === 'neon' ? 'AdCalls' : kind === 'awards' ? 'Kantoorprijzen van vandaag' : kind === 'tokens' ? 'Je 5-uursvenster' : kind === 'coats' ? 'Wie is er vandaag naar huis' : kind === 'legend' ? 'Legenda: wat betekent alles' : kind === 'dartboard' ? 'Dartbord' : kind === 'aquarium' ? `Aquarium: ${fishList().length} PR's gemerged deze week` : kind === 'prBoard' ? 'PR-bord: al je open pull requests' : kind === 'commitTree' ? `Commitboom: ${commitCount()} commits vandaag` : WALL_ITEMS[kind]?.poster ? `Poster: ${WALL_ITEMS[kind].title}` : `Scherm van ${who}`;
   showFocusbar(kind === 'screen');
   if (kind === 'screen') { screenOf = null; loadScreen(); }
   updateFocusInfo();
@@ -2003,6 +2015,7 @@ function exitFocus() {
   document.getElementById('token-panel').hidden = true;
   document.getElementById('coat-panel').hidden = true;
   document.getElementById('legend-panel').hidden = true;
+  if (prPanelFor === 'board') closePrPanel();
   document.getElementById('focusbar').hidden = true;
   camera.near = 0.1; camera.far = 400; camera.updateProjectionMatrix();
   const s = focus.saved;
@@ -2034,6 +2047,7 @@ function stepFocus(dt) {
     if (focus.kind === 'tokens') { updateTokenPanel(); document.getElementById('token-panel').hidden = false; }
     if (focus.kind === 'coats') showCoatPanel();
     if (focus.kind === 'legend') { const p = document.getElementById('legend-panel'); p.hidden = false; p.scrollTop = 0; }
+    if (focus.kind === 'prBoard') openBoardPanel();
     updateFocusInfo();
   } else {
     controls.target.copy(an.to.target);
@@ -2049,6 +2063,7 @@ function updateFocusInfo() {
   if (!focus) return;
   if (focus.kind === 'board') { drawBoard(); return; }
   if (focus.kind === 'awards') { drawAwards(); return; }
+  if (focus.kind === 'prBoard') { drawPrBoard(); return; }
   if (focus.kind === 'neon' || focus.kind === 'coats' || focus.kind === 'legend' || WALL_ITEMS[focus.kind]?.poster) return;
   if (focus.kind === 'tokens') { updateTokenPanel(); return; }
   if (focus.kind === 'screen') { const a = agents.get(focus.agentId); if (a) drawScreen(a); return; }
@@ -2108,7 +2123,7 @@ function renderDayTimeline() {
   sum.textContent = waited > 60000 ? `Agents wachtten vandaag samen ${ago(waited)} op je.` : 'Vandaag heeft nog niemand lang op je gewacht.';
 }
 setInterval(updateFocusInfo, 1000);
-addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (closePrPanel() || closeSettings()) return; exitFocus(); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ((prPanelFor !== 'board' && closePrPanel()) || closeSettings()) return; exitFocus(); } });
 document.getElementById('btn-back').addEventListener('click', exitFocus);
 document.getElementById('btn-pr').addEventListener('click', () => openPr(focus?.agentId && agents.get(focus.agentId)));
 document.getElementById('btn-terminal').addEventListener('click', () => {
@@ -2910,7 +2925,7 @@ async function loadDay() {
   } else {
     try { dayData = await (await fetch('/api/day', { cache: 'no-store' })).json(); } catch { return; }
   }
-  drawBoard(); drawAwards();
+  drawBoard(); drawAwards(); syncPrBoard();
 }
 setInterval(loadDay, 15000);
 
@@ -3037,7 +3052,7 @@ setInterval(() => { if (xmasOn && windowTex && !reduceMotion) { drawWindow(windo
 // tv-modus, echte praatjes, schoonmaakrobot, fietsen, feestdagen, levels, planten, koffie-dobbelen, foto.
 // =====================================================================
 
-// ---------- tokenvenster (meter boven het whiteboard) ----------
+// ---------- tokenvenster (sessiemeter tussen de ramen, boven de klok) ----------
 let tokenTex = null;
 function windowInfo() {
   const w = dayData?.window;
@@ -3058,6 +3073,7 @@ function drawTokenMeter() {
   if (!tokenTex) return;
   const { ctx, cv, tex } = tokenTex, W = cv.width, H = cv.height, w = windowInfo();
   ctx.fillStyle = '#0d0b1a'; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.translate(0, Math.round((H - 80) / 2)); // de inhoud is 80 hoog, verticaal in het midden
   const real = realLimits();
   if (real) { // twee balken: 5 uur en week
     ctx.textBaseline = 'middle';
@@ -3071,7 +3087,7 @@ function drawTokenMeter() {
       ctx.textAlign = 'right'; ctx.fillStyle = '#f4ecd8'; ctx.font = 'bold 15px Consolas, monospace';
       ctx.fillText(win ? `${Math.round(p)}%${win.resets_at ? ` · reset ${fmtReset(win.resets_at, withDay)}` : ''}` : 'nog niets gebruikt', W - 20, y + 14);
     });
-    ctx.textAlign = 'left'; tex.needsUpdate = true;
+    ctx.textAlign = 'left'; ctx.restore(); tex.needsUpdate = true;
     return;
   }
   ctx.fillStyle = '#e8c25a'; ctx.font = 'bold 20px Consolas, monospace'; ctx.textBaseline = 'middle';
@@ -3089,12 +3105,14 @@ function drawTokenMeter() {
     ctx.fillText(`${pct} · reset ${new Date(w.resetAt).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' })}`, W - 14, 22);
     ctx.textAlign = 'left';
   }
+  ctx.restore();
   tex.needsUpdate = true;
 }
-function buildTokenMeter(parent) {
-  box(parent, 0.05, 0.36, 1.98, '#3a3a48', 0.03, 2.58, 4.9, { cast: false });
-  tokenTex = canvasTexture(512, 80, () => {}, true);
-  const m = plane(parent, 1.9, 0.3, new THREE.MeshBasicMaterial({ map: tokenTex.tex }), 0.058, 2.58, 4.9, 0, Math.PI / 2);
+function buildTokenMeter(parent) { // tussen de ramen, boven de klok
+  const it = WALL_ITEMS.tokens, c = it.center;
+  box(parent, it.w + 0.06, it.h + 0.06, 0.05, '#3a3a48', c.x, c.y, 0.03, { cast: false });
+  tokenTex = canvasTexture(512, Math.round(512 * it.h / it.w), () => {}, true);
+  const m = plane(parent, it.w, it.h, new THREE.MeshBasicMaterial({ map: tokenTex.tex }), c.x, c.y, c.z);
   m.userData.pick = { kind: 'tokens' }; wallPickables.push(m);
   drawTokenMeter();
 }
@@ -3161,7 +3179,7 @@ function closePrPanel() {
   prPanelEl.hidden = true; prPanelFor = null;
   return true;
 }
-prPanelEl.querySelector('.pr-close').addEventListener('click', closePrPanel);
+prPanelEl.querySelector('.pr-close').addEventListener('click', () => { const board = prPanelFor === 'board'; closePrPanel(); if (board) exitFocus(); });
 // leesbare tekstkleur op een GitHub-labelkleur
 const labelInk = (hex) => { const n = parseInt(hex || '888888', 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) > 150 ? '#1b1b2b' : '#ffffff'; };
 const elx = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -3185,13 +3203,17 @@ function reviewText(pr) {
   return out;
 }
 function renderPrPanel() {
+  if (prPanelFor === 'board') return renderBoardPanel();
   const a = prPanelFor && agents.get(prPanelFor);
   if (!a || a.leaving) return closePrPanel();
   const list = prsOf(a);
   prPanelEl.querySelector('.pr-who').textContent = `${list.length} pull request${list.length === 1 ? '' : 's'} van ${shortName(a.session.name)}`;
   const box = prPanelEl.querySelector('.pr-list');
   box.textContent = '';
-  for (const pr of list) {
+  for (const pr of list) box.append(prRow(pr));
+}
+function prRow(pr) {
+  {
     const row = elx('a', 'pr-row'); row.href = pr.url; row.target = '_blank'; row.rel = 'noopener';
     row.title = `Open ${pr.repo || ''} #${pr.number} op GitHub`;
     const dot = elx('i'); dot.style.background = prColor(pr, 0) || '#555566';
@@ -3210,7 +3232,311 @@ function renderPrPanel() {
       row.append(elx('span', 'pr-unh', `! ${n} onbeantwoorde opmerking${n === 1 ? '' : 'en'}`));
       for (const c of pr.unhandled.items.slice(0, 3)) row.append(elx('span', 'pr-unh-item', `${c.who}${c.path ? ` · ${c.path.split('/').pop()}` : ''}: ${c.text || '(geen tekst)'}`));
     }
-    box.append(row);
+    return row;
+  }
+}
+
+// ---------- PR-bord: al je open PR's als plakbriefjes, ook zonder sessie (linkermuur, links van het whiteboard) ----------
+// Vier kolommen: concept, wacht (op CI of een review), actie nodig (CI rood, wijzigingen gevraagd, conflict, onbeantwoorde
+// opmerkingen) en klaar (goedgekeurd, checks groen). Punaise = shirtkleur van de sessie die eraan werkt, grijs = geen sessie.
+// Een oud briefje krult om en vergeelt. Gemerged: het briefje vliegt naar het aquarium; gesloten: het valt op de grond.
+const PRB = WALL_ITEMS.prBoard, PRB_W = 2048, PRB_H = Math.round(2048 * PRB.h / PRB.w);
+const PRB_COLS = [['draft', 'Concept', '#5a6190'], ['wait', 'Wacht', '#5a6190'], ['act', 'Actie nodig', '#c0282d'], ['ready', 'Klaar', '#256b33']];
+const NOTE_COLORS = ['#fff176', '#ffb3c7', '#a7e3ff', '#b9f6a8', '#ffd59e', '#d7c2ff', '#9ef0e0', '#ffc8a8'];
+let prBoard = null, corkCv = null, prBoardSyncedAt = 0;
+const prBoardSeen = new Map(); // url -> kolom, voor de meldingen
+const prNotePos = new Map();   // url -> waar het briefje hing (canvaspixels) en zijn kleur, voor het wegvliegen
+const goneHandled = new Set();
+const flyingNotes = [];
+const DEMO_FLY = qs.has('prfly'), demoT0 = performance.now(); // ?demo&prfly: na 8 s wordt de eerste PR gemerged
+function demoOpenPrs() {
+  const now = Date.now(), green = { total: 3, passed: 3, failed: 0, pending: 0, failedNames: [] };
+  const mk = (repo, number, title, age, o = {}) => ({ number, title, repo, url: `https://github.com/demo/${repo}/pull/${number}`, state: 'OPEN', draft: false, review: null, base: 'main',
+    createdAt: new Date(now - age * 864e5).toISOString(), labels: [], approvals: [], changesRequested: [], commented: [], checks: green, ...o });
+  const list = [
+    mk('infrastructure', 51, 'Backups naar een tweede regio', 9, { review: 'APPROVED', approvals: ['collega'] }),
+    mk('dashboard', 1071, 'Nieuwe grafiek voor bezoekers per bron', 0.2, { checks: { total: 3, passed: 1, failed: 0, pending: 2, failedNames: [] } }),
+    mk('api', 4726, 'Fout 403 bij export van rapporten', 1.5, { checks: { total: 4, passed: 3, failed: 1, pending: 0, failedNames: ['tests'] } }),
+    mk('crm', 14, 'Phase 5d: platformgebruik en telefonie', 0.1, { unhandled: { count: 2, items: [{ who: 'coderabbitai', path: 'src/sync.ts', text: '[Major] Ontbrekende foutafhandeling' }] } }),
+    mk('crm', 13, 'Phase 5c: Gmail-tracking', 2.2), mk('crm', 12, 'Phase 5b: Klaviyo en nieuwsbrieven', 2.3), mk('crm', 11, 'Phase 5a: contactmomenten', 2.4),
+    mk('crm', 10, 'Phase 4: offertes en facturen', 3.1), mk('crm', 9, 'Phase 3: deals en pijplijn', 3.2), mk('crm', 8, 'Phase 2: bedrijven en contactpersonen', 4),
+    mk('api', 4013, 'Oude exportroute opruimen', 40, { conflict: true }),
+    mk('asterisk-config', 185, 'Nieuwe wachtrij voor support', 4, { review: 'APPROVED', approvals: ['collega'] }),
+    mk('dashboard', 1080, 'Dark mode voor de instellingen', 0.5, { draft: true, checks: { total: 0, passed: 0, failed: 0, pending: 0, failedNames: [] } }),
+    mk('api', 4730, 'Snellere export met streaming', 3.5, { review: 'CHANGES_REQUESTED', changesRequested: ['collega'] }),
+  ];
+  return DEMO_FLY && performance.now() - demoT0 > 8000 ? list.slice(1) : list;
+}
+const openPrList = () => (DEMO ? demoOpenPrs() : dayData?.openPrs ? dayData.openPrs.list : null);
+const openPrGone = () => (DEMO ? (DEMO_FLY && performance.now() - demoT0 > 9000 ? [{ url: 'https://github.com/demo/infrastructure/pull/51', state: 'MERGED' }] : []) : dayData?.openPrs?.gone || []);
+
+const prApproved = (pr) => pr.review === 'APPROVED' || (!pr.review && pr.approvals?.length > 0 && !pr.changesRequested?.length);
+function prColumn(pr) {
+  if (pr.draft) return 'draft';
+  if (pr.conflict || pr.checks?.failed || pr.review === 'CHANGES_REQUESTED' || pr.mergeState === 'BEHIND' || (on('prComments') && pr.unhandled?.count)) return 'act';
+  if (pr.checks?.pending || !prApproved(pr)) return 'wait';
+  return 'ready';
+}
+function prReason(pr) {
+  if (pr.draft) return pr.checks?.failed ? 'concept, CI rood' : 'concept';
+  if (pr.conflict) return `conflict met ${pr.base || 'de basis'}`;
+  if (pr.checks?.failed) return `${pr.checks.failed} check${pr.checks.failed > 1 ? 's' : ''} rood`;
+  if (pr.review === 'CHANGES_REQUESTED') return 'wijzigingen gevraagd';
+  if (on('prComments') && pr.unhandled?.count) { const n = pr.unhandled.count; return `${n} opmerking${n === 1 ? '' : 'en'} open`; }
+  if (pr.mergeState === 'BEHIND') return `loopt achter op ${pr.base || 'de basis'}`;
+  if (pr.checks?.pending) return 'checks lopen nog';
+  if (prApproved(pr)) return `goedgekeurd${pr.approvals?.length ? ` door ${pr.approvals.join(', ')}` : ''}`;
+  return pr.review === 'REVIEW_REQUIRED' ? 'wacht op een review' : 'nog geen review';
+}
+function prReasonShort(pr) { // voor de kleine briefjes als een kolom vol zit
+  if (pr.draft) return 'concept';
+  if (pr.conflict) return 'conflict';
+  if (pr.checks?.failed) return 'CI rood';
+  if (pr.review === 'CHANGES_REQUESTED') return 'wijzigen';
+  if (on('prComments') && pr.unhandled?.count) return `${pr.unhandled.count} opmerk.`;
+  if (pr.mergeState === 'BEHIND') return 'bijwerken';
+  if (pr.checks?.pending) return 'CI loopt';
+  if (prApproved(pr)) return 'goedgekeurd';
+  return 'geen review';
+}
+function prColumns(list) {
+  const cols = Object.fromEntries(PRB_COLS.map(([k]) => [k, []]));
+  for (const pr of list) cols[prColumn(pr)].push(pr);
+  for (const k in cols) cols[k].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))); // oudste bovenaan: die vergeet je
+  return cols;
+}
+const prAgent = (url) => [...agents.values()].find((a) => !a.leaving && (a.session?.pr?.url === url || (a.session?.prs || []).some((p) => p.url === url)));
+const prAgeDays = (pr) => (pr.createdAt ? Math.max(0, (Date.now() - Date.parse(pr.createdAt)) / 864e5) : 0);
+const ageText = (d) => (d < 1 ? 'vandaag' : d < 2 ? '1 dag' : `${Math.floor(d)} dagen`);
+function mixHex(a, b, f) {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), x = p(a), y = p(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * f).toString(16).padStart(2, '0')).join('');
+}
+// briefjeskleur per repo; heeft de repo een eigen shirtkleur, dan een lichte versie daarvan
+const noteColor = (repo) => { const own = repoSetting(repo).shirt; return own ? mixHex(own, '#ffffff', 0.5) : NOTE_COLORS[hash(repo || '?') % NOTE_COLORS.length]; };
+function prFit(ctx, t, max) { let s = String(t); if (ctx.measureText(s).width <= max) return s; while (s.length > 1 && ctx.measureText(s + '…').width > max) s = s.slice(0, -1); return s.trimEnd() + '…'; }
+function wrapText(ctx, text, maxW, maxLines) {
+  if (maxLines < 1) return [];
+  const words = String(text || '').split(/\s+/).filter(Boolean), lines = [];
+  let cur = '', cut = false;
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (!cur || ctx.measureText(next).width <= maxW) { cur = next; continue; }
+    if (lines.length === maxLines - 1) { cut = true; break; }
+    lines.push(cur); cur = w;
+  }
+  if (cur) lines.push(cur);
+  return lines.map((l, i) => (cut && i === lines.length - 1 ? prFit(ctx, l + ' …', maxW).replace(/ …$/, '…') : prFit(ctx, l, maxW)));
+}
+
+function buildPrBoard(parent) {
+  const g = new THREE.Group(); parent.add(g);
+  const c = PRB.center;
+  const frame = box(g, 0.05, PRB.h + 0.1, PRB.w + 0.1, '#5a3a22', 0.03, c.y, c.z, { cast: false });
+  const tex = canvasTexture(PRB_W, PRB_H, () => {}, true);
+  const mesh = plane(g, PRB.w, PRB.h, new THREE.MeshBasicMaterial({ map: tex.tex }), c.x, c.y, c.z, 0, Math.PI / 2);
+  mesh.userData.pick = frame.userData.pick = { kind: 'prBoard' };
+  mesh.userData.pickUv = true; // op het bord zelf weten we welk briefje
+  wallPickables.push(mesh, frame);
+  prBoard = { g, tex, notes: [] };
+  drawPrBoard();
+}
+function corkBackground() {
+  if (corkCv) return corkCv;
+  corkCv = document.createElement('canvas'); corkCv.width = PRB_W; corkCv.height = PRB_H;
+  const c = corkCv.getContext('2d');
+  c.fillStyle = '#b98a55'; c.fillRect(0, 0, PRB_W, PRB_H);
+  let seed = 7; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 9000; i++) { c.fillStyle = r() < 0.5 ? '#a67a48' : '#c99a62'; const s = 3 + Math.floor(r() * 5); c.fillRect(Math.floor(r() * PRB_W), Math.floor(r() * PRB_H), s, s); }
+  return corkCv;
+}
+function paper(ctx, x, y, w, h, color = '#f7f3e6') { ctx.fillStyle = '#0000004d'; ctx.fillRect(x + 5, y + 7, w, h); ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+function drawPrBoard() {
+  if (!prBoard) return;
+  const { ctx, tex } = prBoard.tex, W = PRB_W, H = PRB_H, list = openPrList();
+  ctx.drawImage(corkBackground(), 0, 0);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  prBoard.notes = [];
+  paper(ctx, 36, 22, 640, 84);
+  ctx.fillStyle = '#2f3a8f'; ctx.font = `bold 54px ${MARKER}`; ctx.fillText('Open pull requests', 58, 82);
+  if (!list) {
+    const old = !DEMO && dayData && !('openPrs' in dayData); // de server draait nog een versie zonder PR-bord
+    paper(ctx, W / 2 - 520, H / 2 - 90, 1040, old ? 170 : 120);
+    ctx.fillStyle = '#3a2a1a'; ctx.font = `bold 44px ${MARKER}`; ctx.textAlign = 'center';
+    ctx.fillText(old ? 'Herstart de server voor het PR-bord' : "PR's ophalen…", W / 2, H / 2 - 10);
+    if (old) { ctx.font = `32px ${MARKER}`; ctx.fillText('stop.cmd en dan start.vbs', W / 2, H / 2 + 50); }
+    ctx.textAlign = 'left';
+    tex.needsUpdate = true; return;
+  }
+  const cols = prColumns(list);
+  const sum = `${list.length} open · ${cols.act.length} actie nodig · ${cols.ready.length} klaar`;
+  ctx.font = `34px ${MARKER}`;
+  const sw = ctx.measureText(sum).width + 48;
+  paper(ctx, W - 36 - sw, 34, sw, 62);
+  ctx.fillStyle = cols.act.length ? '#c0282d' : '#22223a'; ctx.fillText(sum, W - 36 - sw + 24, 78);
+  const colW = (W - 72 - 3 * 28) / 4, top = 206, avail = H - 26 - top, gap = 14;
+  PRB_COLS.forEach(([key, label, ink], ci) => {
+    const x = 36 + ci * (colW + 28), items = cols[key];
+    // kolomkop op een stuk plakband
+    ctx.save(); ctx.translate(x + colW / 2, 160); ctx.rotate((ci % 2 ? 1 : -1) * 0.01);
+    ctx.fillStyle = '#efe6c8ee'; ctx.fillRect(-colW / 2, -30, colW, 60);
+    ctx.fillStyle = ink; ctx.font = `bold 38px ${MARKER}`; ctx.fillText(label, -colW / 2 + 18, 13);
+    ctx.textAlign = 'right'; ctx.font = `34px ${MARKER}`; ctx.fillText(String(items.length), colW / 2 - 18, 12); ctx.textAlign = 'left';
+    ctx.restore();
+    const two = items.length > 5, perRow = two ? 2 : 1, cap = two ? 18 : 5;
+    const shown = items.length > cap ? items.slice(0, cap - 1) : items, extra = items.length - shown.length;
+    const rows = Math.max(1, Math.ceil((shown.length + (extra ? 1 : 0)) / perRow));
+    const nw = two ? (colW - gap) / 2 : colW, nh = Math.min(two ? 170 : 196, (avail - (rows - 1) * gap) / rows);
+    const at = (i) => [x + (i % perRow) * (nw + gap), top + Math.floor(i / perRow) * (nh + gap)];
+    shown.forEach((pr, i) => {
+      const [nx, ny] = at(i);
+      drawNote(ctx, pr, key, nx, ny, nw, nh);
+      prBoard.notes.push({ pr, x: nx, y: ny, w: nw, h: nh });
+      prNotePos.set(pr.url, { x: nx + nw / 2, y: ny + nh / 2, color: noteColor(pr.repo) });
+    });
+    if (extra) {
+      const [nx, ny] = at(shown.length);
+      paper(ctx, nx, ny, nw, nh);
+      ctx.fillStyle = '#4a5070'; ctx.font = `bold 30px ${MARKER}`; ctx.textAlign = 'center';
+      ctx.fillText(`+${extra} meer`, nx + nw / 2, ny + nh / 2 + 10); ctx.textAlign = 'left';
+    }
+  });
+  if (!list.length) {
+    paper(ctx, W / 2 - 360, H / 2 - 70, 720, 120, '#b9f6a8');
+    ctx.fillStyle = '#22223a'; ctx.font = `bold 44px ${MARKER}`; ctx.textAlign = 'center'; ctx.fillText("Geen open PR's. Lekker bezig!", W / 2, H / 2 + 6); ctx.textAlign = 'left';
+  }
+  tex.needsUpdate = true;
+}
+function drawNote(ctx, pr, col, x, y, w, h) {
+  const a = prAgent(pr.url), age = prAgeDays(pr), small = w < 300;
+  const fs = small ? [26, 23, 21] : [34, 28, 25], pad = small ? 12 : 18;
+  const bad = pr.checks?.failed || pr.conflict, stripe = bad ? (small ? 8 : 10) : 0;
+  const unh = on('prComments') && pr.unhandled?.count;
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2); ctx.rotate(((hash(pr.url) % 9) - 4) * 0.004); ctx.translate(-w / 2, -h / 2);
+  const curl = age > 3 ? Math.min(small ? 30 : 46, 14 + age * 2) : 0;
+  const shape = () => { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(w, 0); ctx.lineTo(w, h - curl); ctx.lineTo(w - curl, h); ctx.lineTo(0, h); ctx.closePath(); };
+  ctx.save(); ctx.translate(5, 7); shape(); ctx.fillStyle = '#0000004d'; ctx.fill(); ctx.restore();
+  shape(); ctx.fillStyle = noteColor(pr.repo); ctx.fill();
+  if (age > 7) { shape(); ctx.fillStyle = `rgba(150,110,40,${Math.min(0.3, 0.1 + (age - 7) * 0.01)})`; ctx.fill(); } // vergeeld
+  if (curl) { ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.moveTo(w, h - curl); ctx.lineTo(w - curl, h - curl); ctx.lineTo(w - curl, h); ctx.closePath(); ctx.fill(); }
+  if (stripe) { ctx.fillStyle = '#e03a3a'; ctx.fillRect(0, 0, stripe, h); }
+  // punaise: de shirtkleur van de sessie die eraan werkt; grijs = geen sessie bezig
+  const pr0 = small ? 9 : 12;
+  ctx.fillStyle = '#00000059'; ctx.beginPath(); ctx.arc(w / 2 + 3, 13, pr0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = a ? (a.shirtCol || a.look?.shirt || '#d84f6a') : '#9a9aa6'; ctx.beginPath(); ctx.arc(w / 2, 10, pr0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffffff99'; ctx.beginPath(); ctx.arc(w / 2 - pr0 * 0.35, 10 - pr0 * 0.35, pr0 * 0.35, 0, Math.PI * 2); ctx.fill();
+  // kop: repo #nummer (de leeftijd staat rechtsonder)
+  const left = pad + stripe;
+  let ty = pad + fs[0] + (small ? 6 : 10);
+  ctx.fillStyle = '#22223a'; ctx.font = `bold ${fs[0]}px ${MARKER}`;
+  ctx.fillText(prFit(ctx, `${pr.repo} #${pr.number}`, w - left - pad - (unh ? 14 : 0)), left, ty);
+  // titel, zoveel regels als er passen
+  ctx.font = `${fs[1]}px ${MARKER}`; ctx.fillStyle = '#2a2a40';
+  const lineH = Math.round(fs[1] * 1.3), bottom = h - pad - fs[2] - 6;
+  for (const line of wrapText(ctx, pr.title, w - left - pad, Math.floor((bottom - ty) / lineH))) { ty += lineH; ctx.fillText(line, left, ty); }
+  // onderaan: waarom hij in deze kolom staat (en welke sessie eraan werkt), rechts hoe lang hij al open staat
+  const ageT = small ? (age < 1 ? 'nieuw' : `${Math.floor(age)} d`) : ageText(age), right = w - pad - curl * 0.75;
+  ctx.textAlign = 'right'; ctx.font = `${fs[2]}px ${MARKER}`; ctx.fillStyle = age > 7 ? '#8a3a1a' : '#5a5a70'; ctx.fillText(ageT, right, h - pad); ctx.textAlign = 'left';
+  const ageW = ctx.measureText(ageT).width;
+  ctx.font = `bold ${fs[2]}px ${MARKER}`; ctx.fillStyle = col === 'act' ? '#b8202a' : col === 'ready' ? '#256b33' : '#4a5070';
+  ctx.fillText(prFit(ctx, small ? prReasonShort(pr) : prReason(pr) + (a ? ` · ${shortName(a.session.name)}` : ''), right - ageW - 12 - left), left, h - pad);
+  if (unh) { // geel uitroepteken, zoals boven het PR-lampje
+    const r = small ? 15 : 18;
+    ctx.fillStyle = '#00000059'; ctx.beginPath(); ctx.arc(w - 4 + 3, 4 + 3, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f0b03c'; ctx.beginPath(); ctx.arc(w - 4, 4, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1b1b2b'; ctx.font = `bold ${r + 8}px Consolas, monospace`; ctx.textAlign = 'center'; ctx.fillText('!', w - 4, 4 + r * 0.5); ctx.textAlign = 'left';
+  }
+  ctx.restore();
+}
+// welk briefje zit op deze plek van het bord (uv van de raycaster)
+function prNoteAt(uv) {
+  if (!uv || !prBoard) return null;
+  const x = uv.x * PRB_W, y = (1 - uv.y) * PRB_H;
+  return prBoard.notes.find((n) => x >= n.x && x <= n.x + n.w && y >= n.y && y <= n.y + n.h) || null;
+}
+// nieuwe stand van de server: meldingen bij een kolomwissel, wegvliegen bij merge of sluiten, opnieuw tekenen
+function syncPrBoard() {
+  const list = openPrList();
+  if (list) {
+    if (!prBoardSyncedAt) prBoardSyncedAt = Date.now();
+    // de eerste minuten na het laden komen de opmerkingen pas binnen: dan nog geen meldingen
+    const quiet = Date.now() - prBoardSyncedAt < 3 * 60 * 1000;
+    for (const pr of list) {
+      const col = prColumn(pr), prev = prBoardSeen.get(pr.url);
+      if (!quiet && prev && prev !== col && (col === 'act' || col === 'ready') && on('prBoard') && on('prBoardNotify') && notifyActive()) {
+        const n = new Notification(`${pr.repo} #${pr.number}: ${col === 'ready' ? 'klaar om te mergen' : 'actie nodig'}`, { body: `${pr.title} · ${prReason(pr)}`, tag: 'pk-pr-' + pr.url });
+        n.onclick = () => { window.open(pr.url, '_blank', 'noopener'); n.close(); };
+      }
+      prBoardSeen.set(pr.url, col);
+    }
+  }
+  const open = new Set((list || []).map((p) => p.url));
+  for (const g of openPrGone()) {
+    if (goneHandled.has(g.url) || !g.state || open.has(g.url)) continue;
+    goneHandled.add(g.url);
+    const pos = prNotePos.get(g.url);
+    if (pos && on('prBoard') && !reduceMotion) launchNote(pos, g.state === 'MERGED');
+  }
+  drawPrBoard();
+  if (prPanelFor === 'board') renderPrPanel();
+}
+function launchNote(pos, merged) {
+  const c = PRB.center, z = c.z + PRB.w / 2 - (pos.x / PRB_W) * PRB.w, y = c.y + PRB.h / 2 - (pos.y / PRB_H) * PRB.h;
+  const m = new THREE.Mesh(geo(0.012, 0.08, 0.11), new THREE.MeshLambertMaterial({ color: pos.color }));
+  m.position.set(0.09, y, z); m.castShadow = true; scene.add(m);
+  const toTank = merged && on('aquarium');
+  const to = toTank ? new THREE.Vector3(TANK.x, TANK.y0 + TANK.h + 0.03, TANK.z) : new THREE.Vector3(rand(0.35, 0.8), 0.008, z + rand(-0.3, 0.3));
+  flyingNotes.push({ m, from: m.position.clone(), to, t: 0, dur: toTank ? 3.2 : 1.3, toTank, spin: rand(4, 7) });
+}
+function updatePrBoard(dt) {
+  if (!prBoard) return;
+  prBoard.g.visible = on('prBoard');
+  for (let i = flyingNotes.length - 1; i >= 0; i--) {
+    const f = flyingNotes[i];
+    f.t = Math.min(1, f.t + dt / f.dur);
+    const p = f.m.position;
+    p.lerpVectors(f.from, f.to, f.t);
+    if (f.toTank) { p.y += Math.sin(f.t * Math.PI) * 1.0; f.m.rotation.set(f.t * f.spin, f.t * f.spin * 0.6, 0); } // boog door het kantoor
+    else { p.y = f.from.y + (f.to.y - f.from.y) * f.t * f.t; f.m.rotation.set(f.t * 2, f.t * 3, f.t * (Math.PI / 2)); } // dwarrelt naar beneden
+    if (f.t < 1) continue;
+    flyingNotes.splice(i, 1);
+    if (f.toTank) { // plons
+      scene.remove(f.m);
+      for (let k = 0; k < 12; k++) spawn(TANK.x + rand(-0.12, 0.12), TANK.y0 + TANK.h + 0.05, TANK.z + rand(-0.2, 0.2), '#bfe6ff', { vx: rand(-0.6, 0.6), vy: rand(0.8, 1.4), vz: rand(-0.6, 0.6), life: 0.5, g: -4, size: 0.45 });
+    } else { // plat op de vloer; de robotstofzuiger ruimt het op
+      f.m.rotation.set(0, Math.random() * Math.PI, Math.PI / 2); p.y = 0.008;
+      if (on('roomba')) { litter.push(f.m); if (litter.length > 350) scene.remove(litter.shift()); }
+      else setTimeout(() => scene.remove(f.m), 20000);
+    }
+  }
+}
+setInterval(() => { if (prBoard && on('prBoard')) drawPrBoard(); }, 5000); // punaises volgen de sessies
+
+// het paneel naast het bord als je inzoomt: alle open PR's, de belangrijkste kolom eerst
+function openBoardPanel() {
+  prPanelFor = 'board';
+  renderPrPanel();
+  prPanelEl.hidden = false; prPanelEl.scrollTop = 0;
+}
+function renderBoardPanel() {
+  const list = openPrList(), box = prPanelEl.querySelector('.pr-list');
+  const oldServer = !DEMO && dayData && !('openPrs' in dayData);
+  prPanelEl.querySelector('.pr-who').textContent = list ? `${list.length} open pull request${list.length === 1 ? '' : 's'}` : oldServer ? 'Herstart de server (stop.cmd, dan start.vbs)' : "PR's ophalen…";
+  box.textContent = '';
+  if (!list) return;
+  if (!list.length) { box.append(elx('span', 'pr-ci', 'Geen open pull requests.')); return; }
+  const cols = prColumns(list);
+  for (const key of ['act', 'ready', 'wait', 'draft']) {
+    const items = cols[key];
+    if (!items.length) continue;
+    box.append(elx('h4', 'pr-sec ' + key, `${PRB_COLS.find(([k]) => k === key)[1]} (${items.length})`));
+    for (const pr of items) {
+      const row = prRow(pr), a = prAgent(pr.url), age = prAgeDays(pr);
+      row.querySelector('.pr-state').textContent = prReason(pr);
+      row.append(elx('span', 'pr-sess', `${a ? `sessie: ${shortName(a.session.name)}` : 'geen sessie bezig'} · ${age < 1 ? 'vandaag geopend' : `${ageText(age)} open`}`));
+      box.append(row);
+    }
   }
 }
 
@@ -3907,7 +4233,7 @@ function updatePlanes(dt) {
   }
 }
 function updateFun(dt, t) {
-  updateAquarium(dt); updateCommitTree(dt); updatePizza(dt, t); updatePlanes(dt); updateDrill(dt, t);
+  updateAquarium(dt); updateCommitTree(dt); updatePrBoard(dt); updatePizza(dt, t); updatePlanes(dt); updateDrill(dt, t);
 }
 
 // ---------- brandoefening: limiet op 100% → zwaailichten en iedereen naar de verzamelplaats tot de reset ----------
@@ -4481,6 +4807,7 @@ async function loadCoat(s) {
 function buildExtrasEnv2(parent) {
   plants.length = 0; // de planten worden hierna opnieuw gebouwd
   buildTokenMeter(parent);
+  buildPrBoard(parent);
   buildCoatRack(parent);
   buildHolidays(parent);
   buildDie(parent);
@@ -4564,6 +4891,8 @@ const SETTINGS_SPEC = [
   ]],
   ['Kantoor', [
     ['cat', 'De kat'],
+    ['prBoard', 'PR-bord aan de muur', "al je open PR's als plakbriefjes, ook zonder sessie"],
+    ['prBoardNotify', 'Melding als een PR klaar is of actie nodig heeft', 'alleen als Meldingen (bij Weergave) ook aan staat', null, 'prBoard'],
     ['aquarium', 'Aquarium', 'een visje per gemergde PR van deze week'],
     ['commitTree', 'Commitboom', 'een blaadje per commit van vandaag'],
     ['drill', 'Brandoefening bij 100% limiet', 'zwaailichten, iedereen naar de verzamelplaats tot de reset'],
@@ -4590,6 +4919,7 @@ function applySettingEffects(k) {
   if (k === 'hats') for (const a of agents.values()) a.buildHat();
   if (k === 'badges') for (const a of agents.values()) a.updateBadge();
   if (k === 'plants') updatePlants();
+  if (k === 'prBoard' || k === 'prComments') { drawPrBoard(); if (prPanelFor === 'board') renderPrPanel(); }
   if (k === 'roomba' && !on('roomba')) { // rommel en geknoei meteen weg
     for (const l of litter) scene.remove(l); litter.length = 0;
     for (const sp of spills) scene.remove(sp.g); spills.length = 0;
@@ -4778,6 +5108,7 @@ if (testParams.has('helpnow')) setTimeout(() => { const a = [...agents.values()]
 if (testParams.has('tv')) setTimeout(() => setTv(true), 1500);
 // ?prsnow: open meteen de PR-lijst van de sessie met de meeste PR's
 if (testParams.has('prsnow')) setTimeout(() => { const a = [...agents.values()].sort((x, y) => prsOf(y).length - prsOf(x).length)[0]; if (a && prsOf(a).length) openPrPanel(a); }, 3000);
+if (testParams.has('prboard')) setTimeout(() => enterFocus('prBoard'), 3000); // testschakelaar: meteen inzoomen op het PR-bord
 // ?catnow=pet of ?catnow=play: de eerste pauzerende agent gaat meteen naar de kat
 // ?pizzanow: de bezorger komt meteen; ?planenow: iemand gooit meteen een vliegtuigje
 if (testParams.has('pizzanow')) setTimeout(() => orderPizza([...agents.values()][0]), 2500);

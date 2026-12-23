@@ -2,6 +2,8 @@
 
 *A pixel-art office that shows your running Claude Code sessions as little characters at their desks. The interface is in Dutch.*
 
+![Het 3D-kantoor in de demo: poppetjes typen, steken hun hand op, spelen pool en zitten op de bank bij de tv](docs/kantoor-3d.png)
+
 Elke Claude Code-sessie die op je computer draait, krijgt een bureau met een poppetje:
 
 - **Typt** als de sessie aan het werk is.
@@ -63,7 +65,7 @@ De statusregel toont de limieten onderaan je terminal en bewaart ze in `data/lim
 | Aquarium: je gemergde PR's van deze week | `gh pr list --author @me --state merged` |
 | Commitboom: je commits van vandaag | `git log --all --author=<jouw e-mail>` |
 | Limieten | `data/limits.json` (van de statusregel) |
-| Graylog op de tv | de Graylog-API; zet de link van je dashboard en een token in `data/graylog.json`: `{ "dashboard": "https://…/dashboards/<id>", "token": "…" }` |
+| Graylog op de tv | de Graylog-API; zet de link van je dashboard en een token in `data/graylog.json`: `{ "dashboard": "https://…/dashboards/<id>", "token": "…" }`. Wanneer een cijfer rood knippert, staat bovenin `graylog.mjs` |
 
 Alles wat het kantoor zelf bijhoudt (een dagboek per dag, de repo's die het zag, je limieten) staat in `data/`. Die map gaat niet mee in git.
 

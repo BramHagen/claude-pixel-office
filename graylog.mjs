@@ -5,6 +5,22 @@ import fs from 'node:fs';
 
 const EVERY = 60 * 1000;
 
+// Wanneer een cijfer op de tv rood knippert, op titel van de widget. v = het cijfer, get('titel') = dat van een andere widget (titels in kleine letters).
+// Een widget die hier niet staat (zoals Call Requests) geeft nooit alarm.
+const ALARMS = {
+  'calls': (v) => v === 0,
+  'calls missed': (v, get) => v > get('calls') / 2,
+  'transcripts': (v) => v === 0,
+  'errors': (v) => v > 50,
+  'graylog messages': (v) => v === 0,
+};
+const titleKey = (w) => w.title.trim().toLowerCase();
+function markAlarms(widgets) {
+  const nums = new Map(widgets.filter((w) => w.kind === 'number' && Number.isFinite(w.v)).map((w) => [titleKey(w), w.v]));
+  // een ontbrekend cijfer is geen 0: get() geeft dan NaN en elke vergelijking daarmee is onwaar
+  for (const w of widgets) if (w.kind === 'number' && Number.isFinite(w.v) && Object.hasOwn(ALARMS, titleKey(w))) w.alarm = ALARMS[titleKey(w)](w.v, (t) => nums.get(t) ?? NaN);
+}
+
 export function graylogTv(configFile) {
   const cache = { at: 0, loading: false, key: '', data: null, error: null };
 
@@ -51,6 +67,7 @@ export function graylogTv(configFile) {
       }).filter((w) => w.kind !== 'skip');
       return { title: st.titles?.tab?.title || '', widgets };
     }).filter((p) => p.widgets.length);
+    markAlarms(pages.flatMap((p) => p.widgets));
     return { title: view.title || 'Graylog', url: c.url, pages };
   }
 

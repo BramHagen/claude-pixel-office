@@ -76,7 +76,7 @@ const SETTING_DEFAULTS = {
   labels: true, talk: true, xmas: 'auto', xmasHats: true, holidays: true, snacks: true,
   lamp: true, ring: true, holo: true, prLight: true, prComments: true, papers: true, tray: true, trayWarn: true, phone: true, rack: true, deskMug: true, sparks: true,
   hats: true, badges: true, interns: true, waitRank: true, stuck: true, urgent: true, celebrate: true, doze: true,
-  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, graylogTv: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
+  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, graylogTv: true, graylogAlarm: true, graylogPanic: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
 };
 let settings = (() => {
   let s = null;
@@ -1426,6 +1426,9 @@ class Agent {
       armR = -2.75; armRz = -0.55 + Math.sin(t * 14) * 0.12; headX = -0.05; headY = Math.sin(t * 0.8) * 0.2;
     }
     if (this.carry) { armL = armR = -1.35; armLz = 0.1; armRz = -0.1; } // pizzadozen dragen
+    if (this.panic) { // de tv is rood: rennen met de handen in de lucht
+      armL = armR = -Math.PI + 0.25; armLz = -0.3 + Math.sin(t * 17 + s) * 0.4; armRz = 0.3 + Math.sin(t * 17 + s + 1.3) * 0.4; headX = -0.15; headY = Math.sin(t * 7) * 0.35;
+    }
     if (this.cheerT > 0) { // feest: armen omhoog en springen
       armL = armR = -Math.PI + 0.3; armLz = Math.sin(t * 10) * 0.35; armRz = -Math.sin(t * 10) * 0.35;
       bodyY = Math.abs(Math.sin(t * 8)) * 0.16; headX = -0.2;
@@ -1439,7 +1442,8 @@ class Agent {
     // knipperen
     const blink = ((t * 1000 + s * 131) % 4200) < 120;
     for (const e of this.eyes) e.scale.y = blink ? 0.15 : 1;
-    this.mouth.scale.set(this.say || this.pose === 'wave' ? 0.7 : 1, this.say || this.pose === 'wave' ? 2.6 : 1, 1);
+    const open = this.say || this.pose === 'wave' || this.panic;
+    this.mouth.scale.set(open ? 0.7 : 1, open ? 2.6 : 1, 1);
   }
 
   dispose() {
@@ -1800,7 +1804,7 @@ function showCard(target, mx, my) {
     aquarium: ['Aquarium', `${fishList().length} PR${fishList().length === 1 ? '' : "'s"} gemerged deze week, één visje per PR (grote PR = grote vis)`, fishList().length ? `Nieuwste: #${fishList().at(-1).number} ${fishList().at(-1).title}`.slice(0, 80) : 'Klik om in te zoomen'],
     commitTree: ['Commitboom', `${commitCount()} commit${commitCount() === 1 ? '' : 's'} vandaag, één blaadje per commit`, commitLast().length ? `Laatste: ${commitLast().at(-1).subject}`.slice(0, 80) : 'Klik om in te zoomen'],
     dartboard: ['Dartbord', dartGame ? `${shortName(dartGame.a.session.name)} ${dartGame.score.get(dartGame.a)} – ${dartGame.score.get(dartGame.b)} ${shortName(dartGame.b.session.name)} (ronde ${Math.min(3, dartGame.round)} van 3)` : (lastDarts || 'Nog niet gespeeld vandaag'), 'Klik om in te zoomen'],
-    graylog: ['Graylog op tv', graylogData?.title || (graylogData?.setup ? 'Nog niet ingesteld' : graylogData?.error || 'Dashboard laden…'), 'Klik om in te zoomen'],
+    graylog: ['Graylog op tv', (tvAlarms().length ? `Alarm: ${tvAlarms().map((w) => w.title).join(', ')}` : graylogData?.title) || (graylogData?.setup ? 'Nog niet ingesteld' : graylogData?.error || 'Dashboard laden…'), 'Klik om in te zoomen'],
     coats: ['De kapstok', `${closedToday().length} sessie${closedToday().length === 1 ? '' : 's'} vandaag naar huis`, 'Klik om terug te lezen wat ze deden'],
   };
   if (target.kind === 'prBoard') {
@@ -2386,7 +2390,7 @@ function draw() {
 
   // naamkaartjes boven de hoofden
   for (const a of agents.values()) {
-    tmp.set(a.root.position.x, 1.95 * a.scaleT + (a.pose.startsWith('sit') || a.pose === 'eat' ? -0.3 : 0) + (a.pose === 'wave' ? 0.35 : 0), a.root.position.z).project(cam);
+    tmp.set(a.root.position.x, 1.95 * a.scaleT + (a.pose.startsWith('sit') || a.pose === 'eat' ? -0.3 : 0) + (a.pose === 'wave' || a.panic ? 0.35 : 0), a.root.position.z).project(cam);
     const x = (tmp.x * 0.5 + 0.5) * innerWidth, y = (-tmp.y * 0.5 + 0.5) * innerHeight;
     // in de eerste persoon: niet je eigen kaartje, en niets wat achter je staat
     const off = a.id === followed || tmp.z > 1 || tmp.z < -1;
@@ -4236,7 +4240,7 @@ function updatePlanes(dt) {
   }
 }
 function updateFun(dt, t) {
-  updateAquarium(dt); updateCommitTree(dt); updatePrBoard(dt); updatePizza(dt, t); updatePlanes(dt); updateDrill(dt, t);
+  updateAquarium(dt); updateCommitTree(dt); updatePrBoard(dt); updatePizza(dt, t); updatePlanes(dt); updateDrill(dt, t); updatePanic();
 }
 
 // ---------- brandoefening: limiet op 100% → zwaailichten en iedereen naar de verzamelplaats tot de reset ----------
@@ -4755,7 +4759,10 @@ function takePhoto() {
 
 // ---------- tv in de zithoek: een Graylog-dashboard (cijfers via de server, zie graylog.mjs) ----------
 const TV_COLORS = ['#5fb4ff', '#ffb35c', '#6fdc8c', '#ff7a90', '#b79bff', '#f5e06a'];
-let graylogTex = null, graylogData = null;
+let graylogTex = null, graylogData = null, tvFlash = false;
+// alleen bij verse cijfers: is Graylog onbereikbaar, dan staat die melding al rechtsboven
+const tvAlarm = (w) => !!w.alarm && !graylogData.error && on('graylogAlarm');
+const tvAlarms = () => (on('graylogTv') ? (graylogData?.pages || []).flatMap((p) => p.widgets).filter(tvAlarm) : []);
 function buildGraylogTv(parent) {
   const { center: c, w, h } = WALL_ITEMS.graylog, g = new THREE.Group(); g.position.set(c.x, 0, 0); parent.add(g);
   box(g, 2.1, 0.4, 0.5, C.oakDark, 0, 0.26, 6.0); box(g, 2.16, 0.05, 0.54, C.oak, 0, 0.475, 6.0);
@@ -4769,10 +4776,11 @@ function buildGraylogTv(parent) {
   wallPickables.push(screen, frame);
   drawGraylog();
 }
+const ALARM_TEST = new URLSearchParams(location.search).has('alarm'); // ?demo&alarm: de tv in de demo staat op rood
 function demoGraylog() {
   const now = Date.now(), wave = (n, base, amp, ph) => Array.from({ length: n }, (_, i) => [now - (n - i) * 3e5, Math.round(base + amp * Math.sin(i / 3 + ph) + amp * 0.4 * Math.sin(i * 1.7))]);
   return { ok: true, at: now, title: 'Demo-dashboard', pages: [{ title: '', widgets: [
-    { title: 'Berichten', kind: 'number', v: 128430, col: 1, row: 1, w: 3, h: 2 }, { title: 'Fouten', kind: 'number', v: 37, col: 1, row: 3, w: 3, h: 2 },
+    { title: 'Berichten', kind: 'number', v: 128430, col: 1, row: 1, w: 3, h: 2 }, { title: 'Fouten', kind: 'number', ...(ALARM_TEST ? { v: 73, alarm: true } : { v: 37 }), col: 1, row: 3, w: 3, h: 2 },
     { title: 'Berichten per 5 minuten', kind: 'time', bars: false, series: [{ name: 'api', points: wave(40, 60, 22, 0) }, { name: 'dashboard', points: wave(40, 34, 12, 2) }], col: 4, row: 1, w: 9, h: 4 },
     { title: 'Fouten per bron', kind: 'bars', rows: [['api', 18], ['worker', 9], ['dashboard', 6], ['cron', 4]].map(([label, v]) => ({ label, v })), col: 1, row: 5, w: 6, h: 3 },
     { title: 'Laatste fouten', kind: 'list', rows: ['Timeout bij export', 'Ongeldig token', 'Wachtrij loopt vol', 'Bestand niet gevonden'].map((text, i) => ({ t: new Date(now - i * 4e5).toISOString(), text })), col: 7, row: 5, w: 6, h: 3 }] }] };
@@ -4806,18 +4814,21 @@ function drawGraylog() {
     return;
   }
   // meer tabbladen: elke 20 seconden het volgende
-  const n = Math.floor(Date.now() / 20000) % d.pages.length, page = d.pages[n];
+  const alarms = tvAlarms(), alarmPages = d.pages.filter((p) => p.widgets.some(tvAlarm)), show = alarmPages.length ? alarmPages : d.pages; // bij alarm alleen de tabbladen waar het om gaat
+  const page = show[Math.floor(Date.now() / 20000) % show.length], n = d.pages.indexOf(page);
   text([d.title, page.title].filter(Boolean).join(' · '), 24, 34, 32, '#ffffff', W - 420, 'left', true);
   text(d.error ? `! ${d.error}` : `${d.pages.length > 1 ? `${n + 1}/${d.pages.length} · ` : ''}${tvTime(d.at)}`, W - 24, 34, 24, d.error ? '#ffb35c' : '#8f98b8', 380, 'right');
   const top = 64, rowsN = Math.max(...page.widgets.map((w) => w.row + w.h - 1)), cw = (W - 24) / 12, rh = (H - top - 12) / rowsN;
   for (const w of page.widgets) {
     const x = 12 + (w.col - 1) * cw + 5, y = top + (w.row - 1) * rh + 5, bw = w.w * cw - 10, bh = w.h * rh - 10;
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, bw, bh); ctx.clip();
-    ctx.fillStyle = '#1b2033'; ctx.fillRect(x, y, bw, bh);
-    const th = Math.min(34, bh * 0.3); text(w.title, x + 12, y + th / 2 + 2, Math.min(22, th * 0.7), '#a9b3d6', bw - 24);
+    const alarm = tvAlarm(w);
+    ctx.fillStyle = !alarm ? '#1b2033' : tvFlash ? '#e0202f' : '#5a1220'; ctx.fillRect(x, y, bw, bh);
+    const th = Math.min(34, bh * 0.3); text(w.title, x + 12, y + th / 2 + 2, Math.min(22, th * 0.7), alarm ? '#ffffff' : '#a9b3d6', bw - 24);
     drawTvWidget(ctx, text, w, x + 12, y + th + 4, bw - 24, bh - th - 14);
     ctx.restore();
   }
+  if (alarms.length && tvFlash) { ctx.strokeStyle = '#ff2b3c'; ctx.lineWidth = 14; ctx.strokeRect(7, 7, W - 14, H - 14); } // ook van een afstand te zien
 }
 function drawTvWidget(ctx, text, w, x, y, bw, bh) {
   const rows = w.rows || [], empty = () => text('geen gegevens', x + bw / 2, y + bh / 2, Math.min(22, bh * 0.5), '#6d7697', bw, 'center');
@@ -4856,7 +4867,42 @@ function drawTvWidget(ctx, text, w, x, y, bw, bh) {
   text(tvNum(max), x + 2, y + leg + 12, 18, '#a9b3d6');
   if (foot) { text(tvTime(t0), x, y + bh - 8, 18, '#8f98b8'); text(tvTime(t1), x + bw, y + bh - 8, 18, '#8f98b8', 0, 'right'); }
 }
+// één collega met pauze rent om de salontafel zolang de tv rood knippert
+const PANIC_LOOP = { x: 14.2, z: 7.5, rx: 1.15, rz: 0.88 }; // ellips tussen de tafel, de tv-kast en de banken
+const panicPos = (ang) => ({ x: PANIC_LOOP.x + Math.cos(ang) * PANIC_LOOP.rx, z: PANIC_LOOP.z + Math.sin(ang) * PANIC_LOOP.rz });
+let panicker = null;
+function startPanic(a) {
+  const p = a.root.position;
+  let ang = Math.atan2((p.z - PANIC_LOOP.z) / PANIC_LOOP.rz, (p.x - PANIC_LOOP.x) / PANIC_LOOP.rx), shout = 2;
+  const wasAsleep = a.sub === 'sleep';
+  a.toSleep = false; a.dropItem();
+  a.runSteps([{ kind: 'panic', pos: panicPos(ang), pose: 'walk', speed: 3, dur: 1e9, busy: true, label: 'raakt in paniek: de tv knippert rood',
+    tick(ag, dt) {
+      const dx = -Math.sin(ang) * PANIC_LOOP.rx, dz = Math.cos(ang) * PANIC_LOOP.rz;
+      ang += (ag.speed * dt) / Math.hypot(dx, dz); // overal even hard, ook in de bochten
+      const q = panicPos(ang); ag.root.position.set(q.x, 0, q.z); ag.heading = Math.atan2(dx, dz);
+      shout -= dt;
+      if (shout <= 0) { shout = rand(3, 5.5); ag.sayLine(pick(['AAAH!', 'het is ROOD!', 'doe iets!', 'niemand in paniek!!', 'wie heeft er gedeployd?!', 'help!', ...tvAlarms().map((w) => `${w.title}!!`)]), 1.8); }
+    },
+    onEnd: (ag) => { ag.panic = false; panicker = null; ag.sayLine(pick(['pfoe…', 'het is weer goed', 'niks aan de hand']), 2.2); } }], 'raakt in paniek: de tv knippert rood');
+  // zat hij in een spelletje, dan stopt dat ook voor de tegenspeler
+  if (a.pong) endPong(); if (a.pool) endPool(); if (a.darts) endDarts();
+  a.dice = null; a.pose = 'walk';
+  a.sayLine(wasAsleep ? 'huh? wat? ROOD!' : 'de tv is ROOD!', 2);
+  a.panic = true; panicker = a;
+}
+function updatePanic() {
+  if (panicker && panicker.step?.kind !== 'panic') { panicker.panic = false; panicker = null; } // aan het werk, naar huis of brandoefening
+  const want = on('graylogPanic') && !drill && tvAlarms().length > 0;
+  if (panicker && !want) { if (panicker.mode === 'act') panicker.actTimer = 0; else { const a = panicker; a.panic = false; panicker = null; a.cancelActivity(); a.goDesk('rest', false); } }
+  if (panicker || !want) return;
+  const rest = [...agents.values()].filter((a) => a.state === 'coffee' && !a.leaving);
+  // liefst iemand die niets doet, anders schrikt er een slaper wakker, anders laat iemand zijn praatje, eten of spelletje vallen
+  const a = pick([rest.filter(idleFree), rest.filter((a) => a.sub === 'sleep'), rest].find((l) => l.length) || []);
+  if (a) startPanic(a);
+}
 setInterval(loadGraylog, 10000);
+setInterval(() => { if (tvAlarms().length) { tvFlash = !tvFlash; drawGraylog(); } }, 600); // rustig knipperen, minder dan één keer per seconde
 setTimeout(loadGraylog, 500);
 
 // ---------- kapstok: wie is er vandaag naar huis ----------
@@ -5003,6 +5049,8 @@ const SETTINGS_SPEC = [
     ['prBoard', 'PR-bord aan de muur', "al je open PR's als plakbriefjes, ook zonder sessie"],
     ['prBoardNotify', 'Melding als een PR klaar is of actie nodig heeft', 'alleen als Meldingen (bij Weergave) ook aan staat', null, 'prBoard'],
     ['graylogTv', 'Graylog op de tv', 'dashboard uit data/graylog.json, elke minuut ververst'],
+    ['graylogAlarm', 'Tv knippert rood bij een alarm', 'bijvoorbeeld geen calls of veel fouten; de grenzen staan in graylog.mjs', null, 'graylogTv'],
+    ['graylogPanic', 'Iemand raakt in paniek van het rode licht', 'een collega met pauze rent met zijn handen omhoog om de salontafel', null, 'graylogAlarm'],
     ['aquarium', 'Aquarium', 'een visje per gemergde PR van deze week'],
     ['commitTree', 'Commitboom', 'een blaadje per commit van vandaag'],
     ['drill', 'Brandoefening bij 100% limiet', 'zwaailichten, iedereen naar de verzamelplaats tot de reset'],
@@ -5030,6 +5078,7 @@ function applySettingEffects(k) {
   if (k === 'badges') for (const a of agents.values()) a.updateBadge();
   if (k === 'plants') updatePlants();
   if (k === 'graylogTv') loadGraylog();
+  if (k === 'graylogAlarm') drawGraylog();
   if (k === 'prBoard' || k === 'prComments') { drawPrBoard(); if (prPanelFor === 'board') renderPrPanel(); }
   if (k === 'roomba' && !on('roomba')) { // rommel en geknoei meteen weg
     for (const l of litter) scene.remove(l); litter.length = 0;

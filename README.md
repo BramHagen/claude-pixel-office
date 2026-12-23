@@ -17,7 +17,15 @@ Het pixelkantoor **leest alleen**. Het verandert niets aan je sessies of transcr
 
 ## Wat je nodig hebt
 
-- Windows (het focussen van terminals en het openen van een nieuwe sessie gebruiken PowerShell en Windows Terminal).
+- Windows, Linux of macOS. Wat per systeem werkt:
+
+  | | Windows | Linux | macOS |
+  |---|---|---|---|
+  | Kantoor, sessies, git, PR's | ja | ja | ja |
+  | Klik op bureau: terminal naar voren | ja (PowerShell) | alleen onder sway | nee |
+  | Nieuwe sessie starten | Windows Terminal | eerste bekende terminal, of `PIXEL_TERMINAL` | met `PIXEL_TERMINAL` (niet getest) |
+
+  `PIXEL_TERMINAL` is het commando voor een nieuwe terminal, met `{dir}` voor de map, bijvoorbeeld `PIXEL_TERMINAL="foot -D {dir} claude"`.
 - [Node.js](https://nodejs.org/) 18 of nieuwer. Er zijn geen npm-pakketten nodig.
 - [Claude Code](https://claude.com/claude-code).
 - Optioneel: de [GitHub CLI](https://cli.github.com/) (`gh`), ingelogd, voor de PR-lampjes en het aquarium.
@@ -30,7 +38,7 @@ node server.mjs
 
 Open daarna `http://localhost:4777/3d/`.
 
-Of dubbelklik op `start.vbs`. Die start de server onzichtbaar en opent de pagina. Geef `/3d/` mee als argument voor de 3D-versie (handig in een snelkoppeling). `stop.cmd` stopt de server weer.
+Op Windows kun je ook dubbelklikken op `start.vbs`. Die start de server onzichtbaar en opent de pagina. Geef `/3d/` mee als argument voor de 3D-versie (handig in een snelkoppeling). `stop.cmd` stopt de server weer.
 
 De server luistert alleen op `127.0.0.1`. Een andere poort kies je met de omgevingsvariabele `PORT`.
 

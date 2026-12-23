@@ -76,7 +76,7 @@ const SETTING_DEFAULTS = {
   labels: true, talk: true, xmas: 'auto', xmasHats: true, holidays: true, snacks: true,
   lamp: true, ring: true, holo: true, prLight: true, prComments: true, papers: true, tray: true, trayWarn: true, phone: true, rack: true, deskMug: true, sparks: true,
   hats: true, badges: true, interns: true, waitRank: true, stuck: true, urgent: true, celebrate: true, doze: true,
-  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
+  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, graylogTv: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
 };
 let settings = (() => {
   let s = null;
@@ -194,6 +194,7 @@ const obstacles = [];
 const machines = {};
 const SPOT = {};
 const CHAT_PAIRS = [];
+const SOFA_Z = 10.225; // de bank tegenover de tv, twee vloerplanken (2 x 0.3125) achter het kleed
 let windowTex = null, clockTex = null, boardTex = null, wallPickables = [];
 // Plekken aan de muur om op in te zoomen (midden van het vlak en welke kant het op kijkt).
 const WALL_ITEMS = {
@@ -213,6 +214,7 @@ const WALL_ITEMS = {
   posterHard: { center: new THREE.Vector3(0.052, 1.8, 10.7), normal: new THREE.Vector3(1, 0, 0), w: 0.62, h: 0.9, title: 'Er zijn 2 moeilijke dingen', poster: true },
   aquarium: { center: new THREE.Vector3(17.25, 1.07, 8.35), normal: new THREE.Vector3(-1, 0, 0), w: 1.3, h: 0.6, title: 'Aquarium', poster: true },
   commitTree: { center: new THREE.Vector3(8.45, 0.7, 11), normal: new THREE.Vector3(1, 0, 1).normalize(), w: 0.55, h: 0.95, title: 'Commitboom', poster: true },
+  graylog: { center: new THREE.Vector3(14.2, 1.13, 6.05), normal: new THREE.Vector3(0, 0, 1), w: 1.9, h: 1.07, title: 'Graylog', poster: true },
   dartboard: { center: new THREE.Vector3(10.52, 1.72, 0.06), normal: new THREE.Vector3(0, 0, 1), w: 0.6, h: 0.6, title: 'Dartbord', poster: true },
 };
 // Linkermuur: vier posters en drie even grote borden (neon, whiteboard, PR-bord), overal dezelfde ruimte ertussen.
@@ -859,13 +861,15 @@ function buildOffice(nRows) {
 
   // lounge: bank, salontafel, statafel, lamp
   const sofa = '#3f7f8a';
-  box(env, 2.0, 0.42, 0.8, sofa, 14.2, 0.21, 6.3);
-  box(env, 2.0, 0.6, 0.22, shade(sofa, 0.8), 14.2, 0.62, 5.95);
-  box(env, 0.2, 0.62, 0.8, shade(sofa, 0.85), 13.1, 0.31, 6.3); box(env, 0.2, 0.62, 0.8, shade(sofa, 0.85), 15.3, 0.31, 6.3);
-  box(env, 0.9, 0.08, 0.62, shade(sofa, 1.15), 13.73, 0.46, 6.36); box(env, 0.9, 0.08, 0.62, shade(sofa, 1.15), 14.67, 0.46, 6.36);
+  const sofaZ = SOFA_Z; // kijkt naar de tv
+  box(env, 2.0, 0.42, 0.8, sofa, 14.2, 0.21, sofaZ);
+  box(env, 2.0, 0.6, 0.22, shade(sofa, 0.8), 14.2, 0.62, sofaZ + 0.35);
+  box(env, 0.2, 0.62, 0.8, shade(sofa, 0.85), 13.1, 0.31, sofaZ); box(env, 0.2, 0.62, 0.8, shade(sofa, 0.85), 15.3, 0.31, sofaZ);
+  box(env, 0.9, 0.08, 0.62, shade(sofa, 1.15), 13.73, 0.46, sofaZ - 0.06); box(env, 0.9, 0.08, 0.62, shade(sofa, 1.15), 14.67, 0.46, sofaZ - 0.06);
+  buildGraylogTv(env);
   box(env, 1.0, 0.06, 0.56, C.oak, 14.2, 0.4, 7.5); box(env, 0.9, 0.36, 0.46, C.oakDark, 14.2, 0.19, 7.5);
   box(env, 0.3, 0.03, 0.22, '#d84f6a', 14, 0.445, 7.45, { cast: false }); box(env, 0.26, 0.03, 0.2, '#3f7fd8', 14.4, 0.445, 7.55, { cast: false });
-  cyl(env, 0.34, 0.05, C.oak, 13.2, 1.08, 9.0, 12); cyl(env, 0.05, 1.05, '#2a2a2a', 13.2, 0.53, 9.0, 6); cyl(env, 0.28, 0.03, '#2a2a2a', 13.2, 0.02, 9.0, 10);
+  cyl(env, 0.34, 0.05, C.oak, 12.0, 1.08, 9.0, 12); cyl(env, 0.05, 1.05, '#2a2a2a', 12.0, 0.53, 9.0, 6); cyl(env, 0.28, 0.03, '#2a2a2a', 12.0, 0.02, 9.0, 10); // statafel, naast de bank
   box(env, 0.05, 1.5, 0.05, '#2a2a2a', 15.95, 0.75, 5.9);
   box(env, 0.36, 0.3, 0.36, '#000', 15.95, 1.6, 5.9, { material: glow('#ffcf8a', 0.8) });
   lampLight.position.set(15.95, 1.4, 6.1);
@@ -878,7 +882,7 @@ function buildOffice(nRows) {
     box(env, 0.12, 0.3, 0.34, '#e8c25a', sx + 0.16, 0.62, sz + 0.75, { cast: false }); // kussentje
     obstacles.push([sx - 0.45, sz - 1.2, sx + 0.46, sz + 1.2]);
   }
-  obstacles.push([13, 5.85, 15.4, 6.72], [13.65, 7.2, 14.75, 7.8], [12.86, 8.66, 13.54, 9.34], [15.8, 5.75, 16.1, 6.05]);
+  obstacles.push([13, sofaZ - 0.42, 15.4, sofaZ + 0.46], [13.1, 5.7, 15.3, 6.3], [13.65, 7.2, 14.75, 7.8], [11.66, 8.66, 12.34, 9.34], [15.8, 5.75, 16.1, 6.05]);
   obstacles.push([12.4, 0, 16.75, 0.8], [16.92, 0, 17.9, 0.82], [11.78, 0.22, 12.22, 0.68], [14.35, 2.55, 15.65, 3.85]);
 
   // grote planten
@@ -892,11 +896,11 @@ function buildOffice(nRows) {
     water: { x: 12.0, z: 1.2, face: Math.PI },
     waterHang: { x: 12.85, z: 1.85, face: -2.2 },
     window0: { x: 2.4, z: 0.8, face: Math.PI }, window1: { x: 7.9, z: 0.8, face: Math.PI },
-    sofa0: { x: 13.75, z: 6.5, face: 0, seat: true }, sofa1: { x: 14.65, z: 6.5, face: 0, seat: true },
+    sofa0: { x: 13.75, z: sofaZ - 0.2, face: Math.PI, seat: true }, sofa1: { x: 14.65, z: sofaZ - 0.2, face: Math.PI, seat: true },
     sofa2: { x: 16.35, z: 7.9, face: -Math.PI / 2, seat: true }, sofa3: { x: 16.35, z: 8.8, face: -Math.PI / 2, seat: true },
   });
   CHAT_PAIRS.length = 0;
-  CHAT_PAIRS.push([{ x: 12.6, z: 9.0 }, { x: 13.8, z: 9.0 }], [{ x: 11.95, z: 7.5 }, { x: 12.75, z: 7.8 }], [{ x: 12.6, z: 2.4 }, { x: 13.4, z: 2.75 }]);
+  CHAT_PAIRS.push([{ x: 11.35, z: 9.0 }, { x: 12.65, z: 9.0 }], [{ x: 11.95, z: 7.5 }, { x: 12.75, z: 7.8 }], [{ x: 12.6, z: 2.4 }, { x: 13.4, z: 2.75 }]);
 
   // bureaus
   for (let i = 0; i < rows * COLS; i++) {
@@ -1796,6 +1800,7 @@ function showCard(target, mx, my) {
     aquarium: ['Aquarium', `${fishList().length} PR${fishList().length === 1 ? '' : "'s"} gemerged deze week, één visje per PR (grote PR = grote vis)`, fishList().length ? `Nieuwste: #${fishList().at(-1).number} ${fishList().at(-1).title}`.slice(0, 80) : 'Klik om in te zoomen'],
     commitTree: ['Commitboom', `${commitCount()} commit${commitCount() === 1 ? '' : 's'} vandaag, één blaadje per commit`, commitLast().length ? `Laatste: ${commitLast().at(-1).subject}`.slice(0, 80) : 'Klik om in te zoomen'],
     dartboard: ['Dartbord', dartGame ? `${shortName(dartGame.a.session.name)} ${dartGame.score.get(dartGame.a)} – ${dartGame.score.get(dartGame.b)} ${shortName(dartGame.b.session.name)} (ronde ${Math.min(3, dartGame.round)} van 3)` : (lastDarts || 'Nog niet gespeeld vandaag'), 'Klik om in te zoomen'],
+    graylog: ['Graylog op tv', graylogData?.title || (graylogData?.setup ? 'Nog niet ingesteld' : graylogData?.error || 'Dashboard laden…'), 'Klik om in te zoomen'],
     coats: ['De kapstok', `${closedToday().length} sessie${closedToday().length === 1 ? '' : 's'} vandaag naar huis`, 'Klik om terug te lezen wat ze deden'],
   };
   if (target.kind === 'prBoard') {
@@ -1917,6 +1922,7 @@ canvas.addEventListener('pointerup', (e) => {
   const target = pickAt(e.clientX, e.clientY);
   if (target?.kind !== 'pr' && focus?.kind !== 'prBoard') closePrPanel();
   if (focus) {
+    if (focus.kind === 'graylog' && target?.kind === 'graylog' && !focus.anim) { if (/^https?:/.test(graylogData?.url || '')) window.open(graylogData.url, '_blank', 'noopener'); return; }
     if (focus.kind === 'prBoard' && target?.kind === 'prBoard' && !focus.anim) { const n = prNoteAt(target.uv); if (n) window.open(n.pr.url, '_blank', 'noopener'); return; }
     // meelopen en meekijken: klikken doet niets (slepen kijkt rond); bord en klok: klik ernaast = terug
     if (focus.kind !== 'fp' && focus.kind !== 'screen' && !focus.anim && target?.kind !== focus.kind) exitFocus();
@@ -1964,19 +1970,21 @@ function focusView(kind) {
   } else if (kind === 'tokens' || kind === 'coats') {
     // links het voorwerp, rechts een paneel (zoals bij de klok); op de linkerwand is 'rechts' de -z-kant
     zoom = kind === 'tokens' ? Math.min(viewSize / (item.h * 5), (viewSize * a) / (item.w * 2.4)) : viewSize / (item.h * 2.1);
-    if (wide) { const d = ((viewSize * a) / zoom) * 0.2; if (item.normal.x) target.z -= d; else target.x += d; }
+    if (wide) { const d = ((viewSize * a) / zoom) * 0.2; target.x += item.normal.z * d; target.z -= item.normal.x * d; } // opzij langs het beeld, ook in de hoek
   } else if (kind === 'board' || kind === 'neon' || kind === 'awards' || item.poster) {
-    const m = kind === 'neon' ? [2.2, 1.5] : kind === 'awards' ? [1.25, 1.2] : item.poster ? [1.2, 1.3] : [1.35, 1.12];
+    const m = kind === 'graylog' ? [1.42, 1.15] : kind === 'neon' ? [2.2, 1.5] : kind === 'awards' ? [1.25, 1.2] : item.poster ? [1.2, 1.3] : [1.35, 1.12];
     zoom = Math.min(viewSize / (item.h * m[0]), (viewSize * a) / (item.w * m[1]));
+    if (kind === 'graylog') target.y -= (viewSize / zoom) * 0.06; // iets omhoog, vrij van het bord linksonder
   } else {
     zoom = viewSize / (item.h / (wide ? 0.5 : 0.38));
     if (wide) target.x += ((viewSize * a) / zoom) * 0.2; // klok links, paneel rechts
     else target.y -= (viewSize / zoom) * 0.22;           // klok boven, paneel onder
   }
   // een klein beetje van opzij, zodat het nog als ruimte voelt
-  const side = item.normal.x ? new THREE.Vector3(0, 0.08, 0.12) : new THREE.Vector3(0.12, 0.08, 0);
+  const corner = kind === 'coats'; // staat in de hoek: van schuin boven kijken en de muren aan weerszijden heel laten
+  const side = corner ? new THREE.Vector3(0, 1, 0) : item.normal.x ? new THREE.Vector3(0, 0.08, 0.12) : new THREE.Vector3(0.12, 0.08, 0);
   const pos = target.clone().add(item.normal.clone().add(side).normalize().multiplyScalar(FOCUS_DIST));
-  return { pos, target, zoom, near: FOCUS_DIST - 0.7 };
+  return { pos, target, zoom, near: FOCUS_DIST - (corner ? 12 : 0.7) };
 }
 function applyView(v) {
   camera.position.copy(v.pos); focus.target = v.target.clone();
@@ -1994,7 +2002,7 @@ function enterFocus(kind, extra = {}) {
   focus.anim.to = focusView(kind);
   const who = focus.agentId && agents.get(focus.agentId) ? shortName(agents.get(focus.agentId).session.name) : '';
   document.getElementById('focus-title').textContent =
-    kind === 'board' ? 'Whiteboard: wie doet wat' : kind === 'clock' ? 'Klok: sinds wanneer' : kind === 'neon' ? 'AdCalls' : kind === 'awards' ? 'Kantoorprijzen van vandaag' : kind === 'tokens' ? 'Je 5-uursvenster' : kind === 'coats' ? 'Wie is er vandaag naar huis' : kind === 'legend' ? 'Legenda: wat betekent alles' : kind === 'dartboard' ? 'Dartbord' : kind === 'aquarium' ? `Aquarium: ${fishList().length} PR's gemerged deze week` : kind === 'prBoard' ? 'PR-bord: al je open pull requests' : kind === 'commitTree' ? `Commitboom: ${commitCount()} commits vandaag` : WALL_ITEMS[kind]?.poster ? `Poster: ${WALL_ITEMS[kind].title}` : `Scherm van ${who}`;
+    kind === 'board' ? 'Whiteboard: wie doet wat' : kind === 'clock' ? 'Klok: sinds wanneer' : kind === 'neon' ? 'AdCalls' : kind === 'awards' ? 'Kantoorprijzen van vandaag' : kind === 'tokens' ? 'Je 5-uursvenster' : kind === 'coats' ? 'Wie is er vandaag naar huis' : kind === 'legend' ? 'Legenda: wat betekent alles' : kind === 'dartboard' ? 'Dartbord' : kind === 'graylog' ? 'Graylog · klik op de tv om het dashboard te openen' : kind === 'aquarium' ? `Aquarium: ${fishList().length} PR's gemerged deze week` : kind === 'prBoard' ? 'PR-bord: al je open pull requests' : kind === 'commitTree' ? `Commitboom: ${commitCount()} commits vandaag` : WALL_ITEMS[kind]?.poster ? `Poster: ${WALL_ITEMS[kind].title}` : `Scherm van ${who}`;
   showFocusbar(kind === 'screen');
   if (kind === 'screen') { screenOf = null; loadScreen(); }
   updateFocusInfo();
@@ -2741,7 +2749,7 @@ function updatePong(dt) {
 function catSpots() {
   const list = [
     { name: 'shelf', top: { x: DIVX, y: 1.1, z: 6.35 }, floor: { x: DIVX + 0.5, z: 6.6 }, face: 0 },
-    { name: 'sofa', top: { x: 15.3, y: 0.62, z: 6.3 }, floor: { x: 15.7, z: 6.95 }, face: -Math.PI / 2 },
+    { name: 'sofa', top: { x: 15.3, y: 0.62, z: SOFA_Z }, floor: { x: 15.75, z: SOFA_Z - 0.65 }, face: -Math.PI / 2 },
     { name: 'kitchen', top: { x: 16.4, y: 0, z: 1.65 }, floor: { x: 16.4, z: 1.65 }, face: Math.PI },
   ];
   for (const d of desks) if (!d.occupant) list.push({ name: 'desk' + d.index, desk: d.index, top: { x: d.x - 0.05, y: 0.81, z: d.z - 0.05 }, floor: { x: d.x + 0.2, z: d.z + 0.78 }, face: Math.PI / 2 });
@@ -3676,11 +3684,6 @@ function buildPool(parent) {
   const pockets = [[-W / 2, -D / 2], [0, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2], [0, D / 2], [W / 2, D / 2]];
   for (const [x, z] of pockets) cyl(g, 0.06, 0.02, '#0d0b1a', x, POOL.top + 0.003, z, 10);
   for (const [x, z] of [[-W / 2, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2], [W / 2, D / 2]]) box(g, 0.14, 0.66, 0.14, '#4a2610', x * 0.9, 0.33, z * 0.85);
-  // hanglamp met groene kap
-  box(g, 0.012, 0.75, 0.012, '#2a2a2a', 0, 2.62, 0, { cast: false });
-  box(g, 1.2, 0.12, 0.34, '#1f5a3a', 0, 2.2, 0, { cast: false });
-  box(g, 1.1, 0.01, 0.28, '#000', 0, 2.135, 0, { material: glow('#ffe2a0', 1.2), cast: false });
-  const light = new THREE.PointLight('#ffe2a0', 1.4, 3.2, 1.5); light.position.set(0, 1.9, 0); g.add(light);
   // ballen
   const geoBall = new THREE.SphereGeometry(POOL.r, 10, 8);
   const balls = [{ cue: true, color: '#f4f4f4' }, ...POOL_COLORS.map((color) => ({ color }))].map((b) => {
@@ -4325,7 +4328,7 @@ function updateDrill(dt, t) {
 }
 
 // ---------- de kat aaien of ermee spelen ----------
-const PLAY_AT = { x: 14.85, z: 8.85 }; // op het kleed in de lounge
+const PLAY_AT = { x: 14.85, z: 8.5 }; // op het kleed in de lounge
 const yarn = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshLambertMaterial({ color: '#d84f6a' }));
 yarn.castShadow = true; yarn.visible = false; scene.add(yarn);
 const catIdle = () => cat && cat.mode === 'sleep' && isFree('cat');
@@ -4750,6 +4753,112 @@ function takePhoto() {
   toast('Foto opgeslagen in je downloads.');
 }
 
+// ---------- tv in de zithoek: een Graylog-dashboard (cijfers via de server, zie graylog.mjs) ----------
+const TV_COLORS = ['#5fb4ff', '#ffb35c', '#6fdc8c', '#ff7a90', '#b79bff', '#f5e06a'];
+let graylogTex = null, graylogData = null;
+function buildGraylogTv(parent) {
+  const { center: c, w, h } = WALL_ITEMS.graylog, g = new THREE.Group(); g.position.set(c.x, 0, 0); parent.add(g);
+  box(g, 2.1, 0.4, 0.5, C.oakDark, 0, 0.26, 6.0); box(g, 2.16, 0.05, 0.54, C.oak, 0, 0.475, 6.0);
+  for (const x of [-0.52, 0.52]) { box(g, 0.98, 0.3, 0.02, C.oak, x, 0.26, 6.255, { cast: false }); box(g, 0.14, 0.03, 0.02, C.brass, x, 0.34, 6.275, { cast: false }); }
+  for (const x of [-0.95, 0.95]) box(g, 0.06, 0.08, 0.4, '#2a2a2a', x, 0.03, 6.0);
+  box(g, 0.6, 0.03, 0.26, '#1c1c24', 0, 0.515, 6.0); box(g, 0.1, 0.1, 0.06, '#1c1c24', 0, 0.55, 5.99);
+  const frame = box(g, w + 0.08, h + 0.08, 0.06, '#14141a', 0, c.y, c.z - 0.035);
+  if (!graylogTex) graylogTex = canvasTexture(1280, 720, () => {}, true);
+  const screen = plane(g, w, h, new THREE.MeshBasicMaterial({ map: graylogTex.tex }), 0, c.y, c.z);
+  screen.userData.pick = frame.userData.pick = { kind: 'graylog' };
+  wallPickables.push(screen, frame);
+  drawGraylog();
+}
+function demoGraylog() {
+  const now = Date.now(), wave = (n, base, amp, ph) => Array.from({ length: n }, (_, i) => [now - (n - i) * 3e5, Math.round(base + amp * Math.sin(i / 3 + ph) + amp * 0.4 * Math.sin(i * 1.7))]);
+  return { ok: true, at: now, title: 'Demo-dashboard', pages: [{ title: '', widgets: [
+    { title: 'Berichten', kind: 'number', v: 128430, col: 1, row: 1, w: 3, h: 2 }, { title: 'Fouten', kind: 'number', v: 37, col: 1, row: 3, w: 3, h: 2 },
+    { title: 'Berichten per 5 minuten', kind: 'time', bars: false, series: [{ name: 'api', points: wave(40, 60, 22, 0) }, { name: 'dashboard', points: wave(40, 34, 12, 2) }], col: 4, row: 1, w: 9, h: 4 },
+    { title: 'Fouten per bron', kind: 'bars', rows: [['api', 18], ['worker', 9], ['dashboard', 6], ['cron', 4]].map(([label, v]) => ({ label, v })), col: 1, row: 5, w: 6, h: 3 },
+    { title: 'Laatste fouten', kind: 'list', rows: ['Timeout bij export', 'Ongeldig token', 'Wachtrij loopt vol', 'Bestand niet gevonden'].map((text, i) => ({ t: new Date(now - i * 4e5).toISOString(), text })), col: 7, row: 5, w: 6, h: 3 }] }] };
+}
+async function loadGraylog() {
+  if (!on('graylogTv')) { drawGraylog(); return; }
+  if (DEMO) graylogData = demoGraylog();
+  else try {
+    const r = await fetch('/api/graylog', { cache: 'no-store', headers: { 'x-pixelkantoor': '1' } });
+    graylogData = r.ok ? await r.json() : { error: 'herstart de server van het kantoor' };
+  } catch { graylogData = { ...graylogData, error: 'kantoorserver niet bereikbaar' }; }
+  drawGraylog();
+}
+const tvNum = (v) => (v == null ? '–' : Math.abs(v) >= 1e6 ? (v / 1e6).toLocaleString('nl-NL', { maximumFractionDigits: 1 }) + ' mln' : v.toLocaleString('nl-NL', { maximumFractionDigits: Math.abs(v) < 100 ? 1 : 0 }));
+const tvTime = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+function drawGraylog() {
+  if (!graylogTex) return;
+  const { ctx, cv, tex } = graylogTex, W = cv.width, H = cv.height, d = graylogData;
+  const text = (s, x, y, size, color, max, align = 'left', bold = false) => {
+    ctx.font = `${bold ? 'bold ' : ''}${size}px Consolas, monospace`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    s = String(s); if (max && ctx.measureText(s).width > max) { while (s && ctx.measureText(s + '…').width > max) s = s.slice(0, -1); s += '…'; }
+    ctx.fillText(s, x, y);
+  };
+  ctx.fillStyle = on('graylogTv') ? '#10131f' : '#050507'; ctx.fillRect(0, 0, W, H);
+  tex.needsUpdate = true;
+  if (!on('graylogTv')) return;
+  if (!d?.pages?.length) {
+    text('GRAYLOG', W / 2, H / 2 - 90, 72, '#ff5f6d', 0, 'center', true);
+    const lines = d?.setup ? ['Nog niet ingesteld', 'Zet de link en het token in data/graylog.json'] : [d?.error || (d?.ok ? 'Dit dashboard is leeg' : 'Dashboard laden…')];
+    lines.forEach((l, i) => text(l, W / 2, H / 2 + 20 + i * 56, 38, '#dfe4f5', W - 80, 'center'));
+    return;
+  }
+  // meer tabbladen: elke 20 seconden het volgende
+  const n = Math.floor(Date.now() / 20000) % d.pages.length, page = d.pages[n];
+  text([d.title, page.title].filter(Boolean).join(' · '), 24, 34, 32, '#ffffff', W - 420, 'left', true);
+  text(d.error ? `! ${d.error}` : `${d.pages.length > 1 ? `${n + 1}/${d.pages.length} · ` : ''}${tvTime(d.at)}`, W - 24, 34, 24, d.error ? '#ffb35c' : '#8f98b8', 380, 'right');
+  const top = 64, rowsN = Math.max(...page.widgets.map((w) => w.row + w.h - 1)), cw = (W - 24) / 12, rh = (H - top - 12) / rowsN;
+  for (const w of page.widgets) {
+    const x = 12 + (w.col - 1) * cw + 5, y = top + (w.row - 1) * rh + 5, bw = w.w * cw - 10, bh = w.h * rh - 10;
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, bw, bh); ctx.clip();
+    ctx.fillStyle = '#1b2033'; ctx.fillRect(x, y, bw, bh);
+    const th = Math.min(34, bh * 0.3); text(w.title, x + 12, y + th / 2 + 2, Math.min(22, th * 0.7), '#a9b3d6', bw - 24);
+    drawTvWidget(ctx, text, w, x + 12, y + th + 4, bw - 24, bh - th - 14);
+    ctx.restore();
+  }
+}
+function drawTvWidget(ctx, text, w, x, y, bw, bh) {
+  const rows = w.rows || [], empty = () => text('geen gegevens', x + bw / 2, y + bh / 2, Math.min(22, bh * 0.5), '#6d7697', bw, 'center');
+  if (w.kind === 'number') {
+    const s = tvNum(w.v); let size = Math.min(110, bh * 0.85); ctx.font = `bold ${size}px Consolas, monospace`;
+    size *= Math.min(1, bw / ctx.measureText(s).width); return text(s, x + bw / 2, y + bh / 2, size, '#ffffff', 0, 'center', true);
+  }
+  if (w.kind === 'bars' || w.kind === 'list') {
+    if (!rows.length) return empty();
+    const n = Math.min(rows.length, Math.max(1, Math.floor(bh / 28))), lh = Math.min(44, bh / n), size = Math.min(24, lh * 0.65), max = Math.max(...rows.map((r) => Math.abs(r.v || 0)), 1e-9);
+    rows.slice(0, n).forEach((r, i) => {
+      const cy = y + (i + 0.5) * lh;
+      if (w.kind === 'list') { text(r.t ? tvTime(r.t) : '', x, cy, size, '#8f98b8'); return text(r.text, x + size * 3.4, cy, size, '#dfe4f5', bw - size * 3.4); }
+      ctx.fillStyle = '#2f4d7a'; ctx.fillRect(x, cy - lh * 0.42, Math.max(3, bw * Math.abs(r.v || 0) / max), lh * 0.84);
+      text(r.label || '(leeg)', x + 8, cy, size, '#ffffff', bw * 0.72); text(tvNum(r.v), x + bw - 6, cy, size, '#ffffff', bw * 0.25, 'right', true);
+    });
+    return;
+  }
+  const pts = (w.series || []).flatMap((s) => s.points);
+  if (w.kind !== 'time' || !pts.length) return empty();
+  const leg = w.series.length > 1 && bh > 90 ? 26 : 0, foot = bh > 70 ? 22 : 0, gh = bh - leg - foot;
+  const times = [...new Set(pts.map((p) => p[0]))].sort((a, b) => a - b), t0 = times[0], t1 = times.at(-1);
+  const step = bw / times.length, at = new Map(times.map((t, i) => [t, i]));
+  const stack = times.map(() => 0), px = (t) => x + (at.get(t) + 0.5) * step;
+  if (w.bars) for (const [t, v] of pts) stack[at.get(t)] += v;
+  const max = Math.max(...(w.bars ? stack : pts.map((p) => p[1])), 1e-9), py = (v) => y + leg + gh - (Math.max(0, v) / max) * (gh - 4);
+  ctx.strokeStyle = '#2c3350'; ctx.lineWidth = 1;
+  for (const f of [0, 0.5, 1]) { ctx.beginPath(); ctx.moveTo(x, py(max * f)); ctx.lineTo(x + bw, py(max * f)); ctx.stroke(); }
+  const base = times.map(() => 0);
+  w.series.forEach((s, i) => {
+    ctx.fillStyle = ctx.strokeStyle = TV_COLORS[i % TV_COLORS.length]; ctx.lineWidth = 4;
+    if (w.bars) for (const [t, v] of s.points) { const k = at.get(t), b = base[k]; base[k] += v; ctx.fillRect(x + k * step + step * 0.1, py(b + v), Math.max(1, step * 0.8), py(b) - py(b + v)); }
+    else { ctx.beginPath(); s.points.forEach(([t, v], k) => (k ? ctx.lineTo(px(t), py(v)) : ctx.moveTo(px(t), py(v)))); ctx.stroke(); }
+    if (leg) { const lw = bw / w.series.length; ctx.fillRect(x + i * lw, y + 6, 14, 14); text(s.name, x + i * lw + 20, y + 13, 18, '#dfe4f5', lw - 30); }
+  });
+  text(tvNum(max), x + 2, y + leg + 12, 18, '#a9b3d6');
+  if (foot) { text(tvTime(t0), x, y + bh - 8, 18, '#8f98b8'); text(tvTime(t1), x + bw, y + bh - 8, 18, '#8f98b8', 0, 'right'); }
+}
+setInterval(loadGraylog, 10000);
+setTimeout(loadGraylog, 500);
+
 // ---------- kapstok: wie is er vandaag naar huis ----------
 let coatGroup = null;
 function buildCoatRack(parent) {
@@ -4893,6 +5002,7 @@ const SETTINGS_SPEC = [
     ['cat', 'De kat'],
     ['prBoard', 'PR-bord aan de muur', "al je open PR's als plakbriefjes, ook zonder sessie"],
     ['prBoardNotify', 'Melding als een PR klaar is of actie nodig heeft', 'alleen als Meldingen (bij Weergave) ook aan staat', null, 'prBoard'],
+    ['graylogTv', 'Graylog op de tv', 'dashboard uit data/graylog.json, elke minuut ververst'],
     ['aquarium', 'Aquarium', 'een visje per gemergde PR van deze week'],
     ['commitTree', 'Commitboom', 'een blaadje per commit van vandaag'],
     ['drill', 'Brandoefening bij 100% limiet', 'zwaailichten, iedereen naar de verzamelplaats tot de reset'],
@@ -4919,6 +5029,7 @@ function applySettingEffects(k) {
   if (k === 'hats') for (const a of agents.values()) a.buildHat();
   if (k === 'badges') for (const a of agents.values()) a.updateBadge();
   if (k === 'plants') updatePlants();
+  if (k === 'graylogTv') loadGraylog();
   if (k === 'prBoard' || k === 'prComments') { drawPrBoard(); if (prPanelFor === 'board') renderPrPanel(); }
   if (k === 'roomba' && !on('roomba')) { // rommel en geknoei meteen weg
     for (const l of litter) scene.remove(l); litter.length = 0;

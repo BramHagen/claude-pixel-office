@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
+import { graylogTv } from './graylog.mjs';
 import { listProcesses, focusWindow, openNewSession } from './platform.mjs';
 
 // Schone omgeving: is de server gestart vanuit een Claude Code-sessie, dan erft hij o.a. NO_COLOR=1
@@ -530,6 +531,7 @@ const lastLogged = new Map();
 
 // ---------- dagboek: elke statuswissel, in de eigen map data/ (de sessiebestanden blijven onaangeroerd) ----------
 const DATA = path.join(HERE, 'data');
+const graylogStatus = graylogTv(process.env.GRAYLOG_CONFIG || path.join(DATA, 'graylog.json')); // de tv in de zithoek
 fs.mkdirSync(DATA, { recursive: true });
 const dayKey = (t = Date.now()) => new Date(t).toLocaleDateString('sv-SE'); // JJJJ-MM-DD, lokale tijd
 function loadDay(k) {
@@ -962,6 +964,10 @@ http.createServer((req, res) => {
   } else if (req.url.startsWith('/api/day')) {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify(dayReport()));
+  } else if (req.url.startsWith('/api/graylog')) {
+    if (req.headers['x-pixelkantoor'] !== '1') { res.writeHead(403); return res.end(); }
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(graylogStatus()));
   } else if (req.url.startsWith('/api/sessions')) {
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify(snapshot()));

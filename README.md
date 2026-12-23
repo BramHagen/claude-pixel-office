@@ -63,6 +63,7 @@ De statusregel toont de limieten onderaan je terminal en bewaart ze in `data/lim
 | Aquarium: je gemergde PR's van deze week | `gh pr list --author @me --state merged` |
 | Commitboom: je commits van vandaag | `git log --all --author=<jouw e-mail>` |
 | Limieten | `data/limits.json` (van de statusregel) |
+| Graylog op de tv | de Graylog-API; zet de link van je dashboard en een token in `data/graylog.json`: `{ "dashboard": "https://…/dashboards/<id>", "token": "…" }` |
 
 Alles wat het kantoor zelf bijhoudt (een dagboek per dag, de repo's die het zag, je limieten) staat in `data/`. Die map gaat niet mee in git.
 

@@ -2,6 +2,8 @@
 
 *A pixel-art office that shows your running Claude Code sessions as little characters at their desks. The interface is in Dutch.*
 
+![Het 3D-kantoor in de demo: poppetjes typen, steken hun hand op, spelen pool en zitten op de bank bij de tv](docs/kantoor-3d.png)
+
 Elke Claude Code-sessie die op je computer draait, krijgt een bureau met een poppetje:
 
 - **Typt** als de sessie aan het werk is.

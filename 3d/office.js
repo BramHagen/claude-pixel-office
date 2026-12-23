@@ -76,7 +76,7 @@ const SETTING_DEFAULTS = {
   labels: true, talk: true, xmas: 'auto', xmasHats: true, holidays: true, snacks: true,
   lamp: true, ring: true, holo: true, prLight: true, prComments: true, papers: true, tray: true, trayWarn: true, phone: true, rack: true, deskMug: true, sparks: true,
   hats: true, badges: true, interns: true, waitRank: true, stuck: true, urgent: true, celebrate: true, doze: true,
-  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, graylogTv: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
+  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, graylogTv: true, graylogAlarm: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
 };
 let settings = (() => {
   let s = null;
@@ -1800,7 +1800,7 @@ function showCard(target, mx, my) {
     aquarium: ['Aquarium', `${fishList().length} PR${fishList().length === 1 ? '' : "'s"} gemerged deze week, één visje per PR (grote PR = grote vis)`, fishList().length ? `Nieuwste: #${fishList().at(-1).number} ${fishList().at(-1).title}`.slice(0, 80) : 'Klik om in te zoomen'],
     commitTree: ['Commitboom', `${commitCount()} commit${commitCount() === 1 ? '' : 's'} vandaag, één blaadje per commit`, commitLast().length ? `Laatste: ${commitLast().at(-1).subject}`.slice(0, 80) : 'Klik om in te zoomen'],
     dartboard: ['Dartbord', dartGame ? `${shortName(dartGame.a.session.name)} ${dartGame.score.get(dartGame.a)} – ${dartGame.score.get(dartGame.b)} ${shortName(dartGame.b.session.name)} (ronde ${Math.min(3, dartGame.round)} van 3)` : (lastDarts || 'Nog niet gespeeld vandaag'), 'Klik om in te zoomen'],
-    graylog: ['Graylog op tv', graylogData?.title || (graylogData?.setup ? 'Nog niet ingesteld' : graylogData?.error || 'Dashboard laden…'), 'Klik om in te zoomen'],
+    graylog: ['Graylog op tv', (tvAlarms().length ? `Alarm: ${tvAlarms().map((w) => w.title).join(', ')}` : graylogData?.title) || (graylogData?.setup ? 'Nog niet ingesteld' : graylogData?.error || 'Dashboard laden…'), 'Klik om in te zoomen'],
     coats: ['De kapstok', `${closedToday().length} sessie${closedToday().length === 1 ? '' : 's'} vandaag naar huis`, 'Klik om terug te lezen wat ze deden'],
   };
   if (target.kind === 'prBoard') {
@@ -4755,7 +4755,10 @@ function takePhoto() {
 
 // ---------- tv in de zithoek: een Graylog-dashboard (cijfers via de server, zie graylog.mjs) ----------
 const TV_COLORS = ['#5fb4ff', '#ffb35c', '#6fdc8c', '#ff7a90', '#b79bff', '#f5e06a'];
-let graylogTex = null, graylogData = null;
+let graylogTex = null, graylogData = null, tvFlash = false;
+// alleen bij verse cijfers: is Graylog onbereikbaar, dan staat die melding al rechtsboven
+const tvAlarm = (w) => !!w.alarm && !graylogData.error && on('graylogAlarm');
+const tvAlarms = () => (on('graylogTv') ? (graylogData?.pages || []).flatMap((p) => p.widgets).filter(tvAlarm) : []);
 function buildGraylogTv(parent) {
   const { center: c, w, h } = WALL_ITEMS.graylog, g = new THREE.Group(); g.position.set(c.x, 0, 0); parent.add(g);
   box(g, 2.1, 0.4, 0.5, C.oakDark, 0, 0.26, 6.0); box(g, 2.16, 0.05, 0.54, C.oak, 0, 0.475, 6.0);
@@ -4806,18 +4809,21 @@ function drawGraylog() {
     return;
   }
   // meer tabbladen: elke 20 seconden het volgende
-  const n = Math.floor(Date.now() / 20000) % d.pages.length, page = d.pages[n];
+  const alarms = tvAlarms(), alarmPages = d.pages.filter((p) => p.widgets.some(tvAlarm)), show = alarmPages.length ? alarmPages : d.pages; // bij alarm alleen de tabbladen waar het om gaat
+  const page = show[Math.floor(Date.now() / 20000) % show.length], n = d.pages.indexOf(page);
   text([d.title, page.title].filter(Boolean).join(' · '), 24, 34, 32, '#ffffff', W - 420, 'left', true);
   text(d.error ? `! ${d.error}` : `${d.pages.length > 1 ? `${n + 1}/${d.pages.length} · ` : ''}${tvTime(d.at)}`, W - 24, 34, 24, d.error ? '#ffb35c' : '#8f98b8', 380, 'right');
   const top = 64, rowsN = Math.max(...page.widgets.map((w) => w.row + w.h - 1)), cw = (W - 24) / 12, rh = (H - top - 12) / rowsN;
   for (const w of page.widgets) {
     const x = 12 + (w.col - 1) * cw + 5, y = top + (w.row - 1) * rh + 5, bw = w.w * cw - 10, bh = w.h * rh - 10;
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, bw, bh); ctx.clip();
-    ctx.fillStyle = '#1b2033'; ctx.fillRect(x, y, bw, bh);
-    const th = Math.min(34, bh * 0.3); text(w.title, x + 12, y + th / 2 + 2, Math.min(22, th * 0.7), '#a9b3d6', bw - 24);
+    const alarm = tvAlarm(w);
+    ctx.fillStyle = !alarm ? '#1b2033' : tvFlash ? '#e0202f' : '#5a1220'; ctx.fillRect(x, y, bw, bh);
+    const th = Math.min(34, bh * 0.3); text(w.title, x + 12, y + th / 2 + 2, Math.min(22, th * 0.7), alarm ? '#ffffff' : '#a9b3d6', bw - 24);
     drawTvWidget(ctx, text, w, x + 12, y + th + 4, bw - 24, bh - th - 14);
     ctx.restore();
   }
+  if (alarms.length && tvFlash) { ctx.strokeStyle = '#ff2b3c'; ctx.lineWidth = 14; ctx.strokeRect(7, 7, W - 14, H - 14); } // ook van een afstand te zien
 }
 function drawTvWidget(ctx, text, w, x, y, bw, bh) {
   const rows = w.rows || [], empty = () => text('geen gegevens', x + bw / 2, y + bh / 2, Math.min(22, bh * 0.5), '#6d7697', bw, 'center');
@@ -4857,6 +4863,7 @@ function drawTvWidget(ctx, text, w, x, y, bw, bh) {
   if (foot) { text(tvTime(t0), x, y + bh - 8, 18, '#8f98b8'); text(tvTime(t1), x + bw, y + bh - 8, 18, '#8f98b8', 0, 'right'); }
 }
 setInterval(loadGraylog, 10000);
+setInterval(() => { if (tvAlarms().length) { tvFlash = !tvFlash; drawGraylog(); } }, 600); // rustig knipperen, minder dan één keer per seconde
 setTimeout(loadGraylog, 500);
 
 // ---------- kapstok: wie is er vandaag naar huis ----------
@@ -5003,6 +5010,7 @@ const SETTINGS_SPEC = [
     ['prBoard', 'PR-bord aan de muur', "al je open PR's als plakbriefjes, ook zonder sessie"],
     ['prBoardNotify', 'Melding als een PR klaar is of actie nodig heeft', 'alleen als Meldingen (bij Weergave) ook aan staat', null, 'prBoard'],
     ['graylogTv', 'Graylog op de tv', 'dashboard uit data/graylog.json, elke minuut ververst'],
+    ['graylogAlarm', 'Tv knippert rood bij een alarm', 'bijvoorbeeld geen calls of veel fouten; de grenzen staan in graylog.mjs', null, 'graylogTv'],
     ['aquarium', 'Aquarium', 'een visje per gemergde PR van deze week'],
     ['commitTree', 'Commitboom', 'een blaadje per commit van vandaag'],
     ['drill', 'Brandoefening bij 100% limiet', 'zwaailichten, iedereen naar de verzamelplaats tot de reset'],
@@ -5030,6 +5038,7 @@ function applySettingEffects(k) {
   if (k === 'badges') for (const a of agents.values()) a.updateBadge();
   if (k === 'plants') updatePlants();
   if (k === 'graylogTv') loadGraylog();
+  if (k === 'graylogAlarm') drawGraylog();
   if (k === 'prBoard' || k === 'prComments') { drawPrBoard(); if (prPanelFor === 'board') renderPrPanel(); }
   if (k === 'roomba' && !on('roomba')) { // rommel en geknoei meteen weg
     for (const l of litter) scene.remove(l); litter.length = 0;

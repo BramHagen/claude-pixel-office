@@ -15,7 +15,7 @@ Er zijn twee versies:
 - **2D** op `http://localhost:4777/`: één pagina met pixelbureaus.
 - **3D** op `http://localhost:4777/3d/`: een voxelkantoor (three.js) met keuken, zithoek en spelletjes.
 
-Het pixelkantoor **leest alleen**. Het verandert niets aan je sessies of transcripten en schrijft alleen in zijn eigen map `data/`.
+Het pixelkantoor **leest alleen**. Het verandert niets aan je sessies of transcripten en schrijft alleen in zijn eigen map `data/`. Er is één uitzondering, en alleen als jij erom vraagt: het kan `@coderabbitai review` als opmerking op je eigen PR zetten (zie [CodeRabbit](#coderabbit)).
 
 ## Wat je nodig hebt
 
@@ -63,6 +63,7 @@ De statusregel toont de limieten onderaan je terminal en bewaart ze in `data/lim
 | Branch, niet-gecommitte bestanden | `git status` en `git log` in de map van de sessie |
 | PR-status en checks | `gh pr view` |
 | Aquarium: je gemergde PR's van deze week | `gh pr list --author @me --state merged` |
+| CodeRabbit: wanneer is er een review vrij | `gh api graphql`: de berichten en de check van CodeRabbit op je open PR's |
 | Commitboom: je commits van vandaag | `git log --all --author=<jouw e-mail>` |
 | Limieten | `data/limits.json` (van de statusregel) |
 | Graylog op de tv | de Graylog-API; zet de link van je dashboard en een token in `data/graylog.json`: `{ "dashboard": "https://…/dashboards/<id>", "token": "…" }`. Wanneer een cijfer rood knippert, staat bovenin `graylog.mjs` |
@@ -79,9 +80,22 @@ Alles wat het kantoor zelf bijhoudt (een dagboek per dag, de repo's die het zag,
 
 In de pauze drinken de poppetjes koffie, kletsen ze, spelen ze pingpong, pool en darts, aaien ze de kat en gooien ze papieren vliegtuigjes. Wordt een PR gemerged, dan komt de pizzabezorger. Zit je limiet op 100%, dan begint de brandoefening.
 
+### CodeRabbit
+
+Gebruik je [CodeRabbit](https://www.coderabbit.ai/), dan houdt het PR-bord bij wanneer er weer een review vrij is. CodeRabbit heeft daar geen API voor, maar schrijft het wel in zijn berichten op je PR's; die leest het kantoor.
+
+- **Op het bord** staat een aftelklok, en het konijn erboven springt zodra er een review vrij is en een PR erop wacht.
+- **Klik op het bord** voor de wachtrij. Per PR kun je de review starten, klaarzetten tot het kan, of overslaan.
+- **Meldingen:** staan ze aan, dan krijg je er een als er een review vrijkomt. Een klik erop start de review.
+- **Automatisch starten** (staat standaard uit) plaatst zelf `@coderabbitai review` zodra het kan, ook als de pagina dicht is. Alleen op je eigen PR's die CodeRabbit de afgelopen drie dagen door de limiet weigerde, één tegelijk, geen concepten, en hooguit vier keer per commit.
+
+Het gebruikt alleen je inbegrepen reviews. Het vinkje "Run on-demand review" in het bericht van CodeRabbit kost geld; dat raakt het kantoor niet aan.
+
+De regels staan in `coderabbit.mjs`. Testen: `node --test coderabbit.test.mjs`. Met `RABBIT_DRY=1` plaatst de server niets op GitHub.
+
 ### Testlinks
 
-Voor het uitproberen zonder echte sessies: `/3d/?demo`. Daarnaast onder meer `?pongnow`, `?poolnow`, `?dartsnow`, `?pizzanow`, `?planenow`, `?catnow=pet`, `?drill`, `?tv`, `?debug` en `?focus=aquarium`.
+Voor het uitproberen zonder echte sessies: `/3d/?demo`. Daarnaast onder meer `?pongnow`, `?poolnow`, `?dartsnow`, `?pizzanow`, `?planenow`, `?catnow=pet`, `?drill`, `?tv`, `?prboard&rabbit=free`, `?debug` en `?focus=aquarium`.
 
 ## Licentie
 

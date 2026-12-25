@@ -76,7 +76,7 @@ const SETTING_DEFAULTS = {
   labels: true, talk: true, xmas: 'auto', xmasHats: true, holidays: true, snacks: true,
   lamp: true, ring: true, holo: true, prLight: true, prComments: true, papers: true, tray: true, trayWarn: true, phone: true, rack: true, deskMug: true, sparks: true,
   hats: true, badges: true, interns: true, waitRank: true, stuck: true, urgent: true, celebrate: true, doze: true,
-  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, graylogTv: true, graylogAlarm: true, graylogPanic: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
+  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, rabbit: true, rabbitNotify: true, graylogTv: true, graylogAlarm: true, graylogPanic: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
 };
 let settings = (() => {
   let s = null;
@@ -1812,6 +1812,10 @@ function showCard(target, mx, my) {
     if (n) { const a = prAgent(n.pr.url); simple.prBoard = [`${n.pr.repo} #${n.pr.number}`, `${n.pr.title} · ${prReason(n.pr)}`, `${a ? `Sessie: ${shortName(a.session.name)}` : 'Geen sessie bezig'} · klik om in te zoomen`]; }
     else { const c = list && prColumns(list); simple.prBoard = ['PR-bord', list ? `${list.length} open PR${list.length === 1 ? '' : "'s"} · ${c.act.length} actie nodig · ${c.ready.length} klaar` : "PR's ophalen…", 'Klik om in te zoomen']; }
   }
+  if (target.kind === 'rabbit') {
+    const m = rabbitMain();
+    simple.rabbit = ['CodeRabbit', m ? `${rabbitAccText(m.acc)}${m.waiting ? ` · ${m.waiting} PR${m.waiting === 1 ? ' wacht' : "'s wachten"}` : ''}${m.auto ? ' · start automatisch' : ''}` : '', 'Klik voor de wachtrij'];
+  }
   if (target.kind === 'pr') {
     const id = desks[target.index]?.occupant, s = id && agents.get(id)?.session;
     const n = s?.prs?.length || (s?.pr ? 1 : 0), open = on('prComments') ? s?.prUnhandled || 0 : 0;
@@ -1927,6 +1931,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (target?.kind !== 'pr' && focus?.kind !== 'prBoard') closePrPanel();
   if (focus) {
     if (focus.kind === 'graylog' && target?.kind === 'graylog' && !focus.anim) { if (/^https?:/.test(graylogData?.url || '')) window.open(graylogData.url, '_blank', 'noopener'); return; }
+    if (focus.kind === 'prBoard' && target?.kind === 'rabbit') return;
     if (focus.kind === 'prBoard' && target?.kind === 'prBoard' && !focus.anim) { const n = prNoteAt(target.uv); if (n) window.open(n.pr.url, '_blank', 'noopener'); return; }
     // meelopen en meekijken: klikken doet niets (slepen kijkt rond); bord en klok: klik ernaast = terug
     if (focus.kind !== 'fp' && focus.kind !== 'screen' && !focus.anim && target?.kind !== focus.kind) exitFocus();
@@ -1935,6 +1940,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (!target) return;
   if (WALL_ITEMS[target.kind]) return enterFocus(target.kind);
   if (target.kind === 'cat') { catMeow = 2.2; return; }
+  if (target.kind === 'rabbit') return enterFocus('prBoard');
   if (target.kind === 'pr') { const id = desks[target.index]?.occupant; return openPr(id && agents.get(id)); }
   if (target.kind === 'agent') {
     // pauze: meelopen; aan het werk of wachtend: meekijken op het scherm
@@ -3286,7 +3292,7 @@ const prApproved = (pr) => pr.review === 'APPROVED' || (!pr.review && pr.approva
 function prColumn(pr) {
   if (pr.draft) return 'draft';
   if (pr.conflict || pr.checks?.failed || pr.review === 'CHANGES_REQUESTED' || pr.mergeState === 'BEHIND' || (on('prComments') && pr.unhandled?.count)) return 'act';
-  if (pr.checks?.pending || !prApproved(pr)) return 'wait';
+  if (pr.checks?.pending || !prApproved(pr)) return rabbitReady(pr) ? 'act' : 'wait';
   return 'ready';
 }
 function prReason(pr) {
@@ -3296,6 +3302,8 @@ function prReason(pr) {
   if (pr.review === 'CHANGES_REQUESTED') return 'wijzigingen gevraagd';
   if (on('prComments') && pr.unhandled?.count) { const n = pr.unhandled.count; return `${n} opmerking${n === 1 ? '' : 'en'} open`; }
   if (pr.mergeState === 'BEHIND') return `loopt achter op ${pr.base || 'de basis'}`;
+  const rabbit = (pr.checks?.pending || !prApproved(pr)) && rabbitReason(pr);
+  if (rabbit) return rabbit;
   if (pr.checks?.pending) return 'checks lopen nog';
   if (prApproved(pr)) return `goedgekeurd${pr.approvals?.length ? ` door ${pr.approvals.join(', ')}` : ''}`;
   return pr.review === 'REVIEW_REQUIRED' ? 'wacht op een review' : 'nog geen review';
@@ -3307,6 +3315,7 @@ function prReasonShort(pr) { // voor de kleine briefjes als een kolom vol zit
   if (pr.review === 'CHANGES_REQUESTED') return 'wijzigen';
   if (on('prComments') && pr.unhandled?.count) return `${pr.unhandled.count} opmerk.`;
   if (pr.mergeState === 'BEHIND') return 'bijwerken';
+  if ((pr.checks?.pending || !prApproved(pr)) && rabbitReason(pr)) return rabbitReady(pr) ? 'review vrij' : rabbitOf(pr).waits || rabbitOf(pr).queued ? 'op limiet' : 'in review';
   if (pr.checks?.pending) return 'CI loopt';
   if (prApproved(pr)) return 'goedgekeurd';
   return 'geen review';
@@ -3351,6 +3360,7 @@ function buildPrBoard(parent) {
   mesh.userData.pickUv = true; // op het bord zelf weten we welk briefje
   wallPickables.push(mesh, frame);
   prBoard = { g, tex, notes: [] };
+  buildRabbit(g);
   drawPrBoard();
 }
 function corkBackground() {
@@ -3386,6 +3396,7 @@ function drawPrBoard() {
   const sw = ctx.measureText(sum).width + 48;
   paper(ctx, W - 36 - sw, 34, sw, 62);
   ctx.fillStyle = cols.act.length ? '#c0282d' : '#22223a'; ctx.fillText(sum, W - 36 - sw + 24, 78);
+  drawRabbitStrip(ctx, 700, W - 60 - sw);
   const colW = (W - 72 - 3 * 28) / 4, top = 206, avail = H - 26 - top, gap = 14;
   PRB_COLS.forEach(([key, label, ink], ci) => {
     const x = 36 + ci * (colW + 28), items = cols[key];
@@ -3476,7 +3487,7 @@ function syncPrBoard() {
     const quiet = Date.now() - prBoardSyncedAt < 3 * 60 * 1000;
     for (const pr of list) {
       const col = prColumn(pr), prev = prBoardSeen.get(pr.url);
-      if (!quiet && prev && prev !== col && (col === 'act' || col === 'ready') && on('prBoard') && on('prBoardNotify') && notifyActive()) {
+      if (!quiet && prev && prev !== col && (col === 'act' || col === 'ready') && on('prBoard') && on('prBoardNotify') && notifyActive() && !rabbitReady(pr)) { // voor CodeRabbit is er een eigen melding
         const n = new Notification(`${pr.repo} #${pr.number}: ${col === 'ready' ? 'klaar om te mergen' : 'actie nodig'}`, { body: `${pr.title} · ${prReason(pr)}`, tag: 'pk-pr-' + pr.url });
         n.onclick = () => { window.open(pr.url, '_blank', 'noopener'); n.close(); };
       }
@@ -3490,6 +3501,7 @@ function syncPrBoard() {
     const pos = prNotePos.get(g.url);
     if (pos && on('prBoard') && !reduceMotion) launchNote(pos, g.state === 'MERGED');
   }
+  syncRabbit();
   drawPrBoard();
   if (prPanelFor === 'board') renderPrPanel();
 }
@@ -3504,6 +3516,7 @@ function launchNote(pos, merged) {
 function updatePrBoard(dt) {
   if (!prBoard) return;
   prBoard.g.visible = on('prBoard');
+  updateRabbit();
   for (let i = flyingNotes.length - 1; i >= 0; i--) {
     const f = flyingNotes[i];
     f.t = Math.min(1, f.t + dt / f.dur);
@@ -3535,9 +3548,12 @@ function renderBoardPanel() {
   const list = openPrList(), box = prPanelEl.querySelector('.pr-list');
   const oldServer = !DEMO && dayData && !('openPrs' in dayData);
   prPanelEl.querySelector('.pr-who').textContent = list ? `${list.length} open pull request${list.length === 1 ? '' : 's'}` : oldServer ? 'Herstart de server (stop.cmd, dan start.vbs)' : "PR's ophalen…";
+  const had = prPanelEl.contains(document.activeElement) ? document.activeElement.dataset.rb : null; // toetsenbordfocus vasthouden bij verversen
   box.textContent = '';
   if (!list) return;
   if (!list.length) { box.append(elx('span', 'pr-ci', 'Geen open pull requests.')); return; }
+  const card = rabbitCard(list);
+  if (card) box.append(card);
   const cols = prColumns(list);
   for (const key of ['act', 'ready', 'wait', 'draft']) {
     const items = cols[key];
@@ -3548,8 +3564,209 @@ function renderBoardPanel() {
       row.querySelector('.pr-state').textContent = prReason(pr);
       row.append(elx('span', 'pr-sess', `${a ? `sessie: ${shortName(a.session.name)}` : 'geen sessie bezig'} · ${age < 1 ? 'vandaag geopend' : `${ageText(age)} open`}`));
       box.append(row);
+      const r = rabbitOf(pr);
+      if (r && !r.queued && (r.state === 'behind' || r.state === 'skipped')) { // laatste commits nog niet gereviewd: alleen als jij erom vraagt
+        const ask = elx('div', 'rb-ask'); ask.append(elx('span', 'rb-say', 'laatste commits niet gereviewd'), rabbitButton('Vraag review', { action: 'start', url: pr.url })); box.append(ask);
+      }
     }
   }
+  tickRabbit();
+  if (had) [...box.querySelectorAll('[data-rb]')].find((e) => e.dataset.rb === had)?.focus({ preventScroll: true });
+}
+
+// ---------- CodeRabbit: wanneer is er weer een review vrij? (strook en konijn op het PR-bord, wachtrij in het paneel) ----------
+// De server leest de wachttijd uit CodeRabbits eigen berichten en start zo nodig de review (coderabbit.mjs).
+const RABBIT_TEST = qs.get('rabbit'); // ?demo&rabbit=free of =auto; anders een wachttijd van 12 minuten
+let rabbitDemo = null;
+function demoRabbit() {
+  if (rabbitDemo) return rabbitDemo;
+  const free = RABBIT_TEST === 'free', auto = RABBIT_TEST === 'auto', url = (r, n) => `https://github.com/demo/${r}/pull/${n}`;
+  const w = (place, o = {}) => ({ state: 'limited', owner: 'demo', waits: true, ready: free, place, queued: false, skipped: false, stuck: false, auto, ...o });
+  return (rabbitDemo = { auto, events: [{ id: 1, at: Date.now() - 9 * 60e3, kind: 'started', repo: 'crm', number: 14, text: 'review aangevraagd', url: url('crm', 14) }],
+    accounts: [{ owner: 'demo', state: free ? 'free' : 'wait', left: free ? 1 : 0, freeAt: free ? null : Date.now() + 11.6 * 60e3, estimated: false, rate: 2, chatUntil: 0 }],
+    prs: { [url('crm', 13)]: w(1), [url('crm', 12)]: w(2), [url('crm', 11)]: w(null, { skipped: true, auto: false }), [url('dashboard', 1071)]: w(null, { state: 'reviewing', waits: false }), [url('crm', 10)]: w(null, { state: 'behind', waits: false }) } });
+}
+const rabbitData = () => (!on('rabbit') || !on('prBoard') ? null : DEMO ? demoRabbit() : dayData?.rabbit || null);
+const rabbitOf = (pr) => rabbitData()?.prs[pr.url] || null;
+const rabbitHm = (t) => new Date(t).toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+const rabbitOpenAt = (a) => Math.max(a?.state === 'wait' ? a.freeAt || 0 : 0, a?.chatUntil || 0); // review- of berichtenlimiet, wat het laatst afloopt
+function rabbitIn(t) { const m = Math.ceil((t - Date.now()) / 60e3); return m <= 0 ? 'zo' : m < 60 ? `over ${m} min` : `om ${rabbitHm(t)}`; }
+// jij bent aan zet: er is een review vrij en niemand start hem voor je
+const rabbitReady = (pr) => { const r = rabbitOf(pr); return !!r && r.waits && !r.queued && !r.skipped && (r.stuck || (r.ready && !r.auto)); };
+function rabbitReason(pr) {
+  const r = rabbitOf(pr);
+  if (!r) return null;
+  if (r.state === 'reviewing') return 'CodeRabbit is bezig';
+  if (r.state === 'asked') return 'review aangevraagd';
+  if (r.stuck) return 'CodeRabbit antwoordt niet';
+  if (r.skipped || !(r.waits || r.queued)) return null;
+  if (rabbitReady(pr)) return 'CodeRabbit is vrij';
+  const at = rabbitOpenAt(rabbitData().accounts.find((a) => a.owner === r.owner));
+  return at > Date.now() ? `CodeRabbit ${rabbitIn(at)}` : 'CodeRabbit is zo aan de beurt';
+}
+// het tegoed dat er nu toe doet: waar een PR op wacht, anders waar het laatst iets gebeurde
+function rabbitMain() {
+  const d = rabbitData();
+  if (!d?.accounts.length) return null;
+  const all = Object.values(d.prs), waiting = all.filter((r) => r.waits && !r.skipped || r.queued);
+  const acc = d.accounts.find((a) => waiting.some((r) => r.owner === a.owner)) || [...d.accounts].sort((a, b) => (b.signalAt || 0) - (a.signalAt || 0))[0];
+  const busy = all.some((r) => r.state === 'reviewing' || r.state === 'asked');
+  const yours = waiting.some((r) => !r.queued && (r.stuck || (r.ready && !r.auto)));
+  return { acc, auto: d.auto, waiting: waiting.length, mood: yours ? 'free' : busy ? 'work' : waiting.length ? 'wait' : 'idle' };
+}
+function rabbitAccText(a) {
+  const at = rabbitOpenAt(a);
+  if (at > Date.now()) return a.chatUntil >= at ? `leest weer berichten ${rabbitIn(at)}` : `${a.estimated ? 'waarschijnlijk ' : ''}vrij ${rabbitIn(at)}`;
+  if (a.state === 'busy') return 'bezig met een review';
+  if (a.state === 'free') return a.left > 1 ? `${a.left} reviews vrij` : 'review vrij';
+  return a.state === 'wait' ? 'zo weer vrij' : 'tegoed onbekend';
+}
+function drawRabbitStrip(ctx, x0, x1) { // op het bord, tussen de titel en de telling
+  const m = rabbitMain();
+  if (!m || (m.mood === 'idle' && m.acc.state === 'unknown')) return;
+  ctx.font = `bold 34px ${MARKER}`;
+  const text = prFit(ctx, `CodeRabbit: ${rabbitAccText(m.acc)}${m.auto ? ' · auto' : ''}`, x1 - x0 - 48), w = ctx.measureText(text).width + 48, x = (x0 + x1 - w) / 2;
+  paper(ctx, x, 34, w, 62, m.mood === 'free' ? '#b9f6a8' : '#ffe3c2');
+  ctx.fillStyle = m.mood === 'free' ? '#1d5a2a' : '#7a3a12'; ctx.fillText(text, x + 24, 78);
+}
+
+// het paneel naast het bord: aftellen, de wachtrij en de knoppen
+let rabbitBusy = null; // url (of 'auto') waarvoor we op de server wachten: gh kan er 20 s over doen
+function rabbitButton(label, cmd, cls) {
+  const b = elx('button', 'rb-btn' + (cls ? ' ' + cls : ''), label);
+  b.type = 'button'; b.dataset.rb = `${cmd.action}|${cmd.url || ''}`; b.disabled = !!rabbitBusy;
+  b.addEventListener('click', () => rabbitDo(cmd));
+  return b;
+}
+function rabbitCard(list) {
+  const d = rabbitData();
+  if (!d?.accounts.length) return null;
+  const card = elx('section', 'rb-card'), head = elx('div', 'rb-head'), sw = elx('label', 'rb-auto'), box = elx('input');
+  box.type = 'checkbox'; box.checked = d.auto; box.disabled = !!rabbitBusy; box.dataset.rb = 'auto|';
+  box.addEventListener('change', () => rabbitDo({ action: 'auto', on: box.checked }));
+  sw.title = "Plaatst zelf '@coderabbitai review' op GitHub, namens jou, zodra er een review vrij is. Ook als deze pagina dicht is.";
+  sw.append(box, elx('span', null, 'Automatisch starten'));
+  head.append(elx('h4', null, 'CodeRabbit'), sw); card.append(head);
+  for (const a of d.accounts) {
+    const at = rabbitOpenAt(a), p = elx('p', 'rb-now ' + (at > Date.now() ? 'wait' : a.state));
+    if (d.accounts.length > 1) p.append(elx('small', 'rb-owner', a.owner));
+    if (at > Date.now()) { const b = elx('b', null, ''); b.dataset.until = at; p.append(b, elx('span', null, `${a.chatUntil >= at ? 'tot hij weer berichten leest' : a.estimated ? 'tot de volgende review (geschat)' : 'tot de volgende review'}, om ${rabbitHm(at)}`)); }
+    else p.append(elx('b', null, { free: a.left > 1 ? `${a.left} vrij` : 'Vrij', busy: 'Bezig', wait: 'Zo vrij' }[a.state] || 'Onbekend'),
+      elx('span', null, { free: a.left > 1 ? 'reviews die je nu kunt starten' : 'je kunt nu een review starten', busy: 'met een review van jou', wait: 'nog even controleren' }[a.state] || 'CodeRabbit noemde nog geen tegoed'));
+    if (a.rate) p.append(elx('small', null, `nu ${a.rate} per uur`));
+    card.append(p);
+  }
+  const rows = list.map((pr) => ({ pr, r: d.prs[pr.url] })).filter(({ r }) => r && (r.waits || r.queued || r.state === 'asked' || r.state === 'reviewing'))
+    .sort((a, b) => (a.r.place || (a.r.skipped ? 99 : 0)) - (b.r.place || (b.r.skipped ? 99 : 0)));
+  for (const { pr, r } of rows) {
+    const row = elx('div', 'rb-row'), name = elx('span', 'rb-name'), cmd = (action) => ({ action, url: pr.url });
+    name.append(elx('b', null, `${pr.repo} #${pr.number}`), elx('small', null, pr.title || '')); name.title = pr.title || '';
+    row.append(name);
+    const say = (t) => row.append(elx('span', 'rb-say', t));
+    if (rabbitBusy === pr.url) say('even geduld…');
+    else if (r.state === 'reviewing') say('wordt nu gereviewd');
+    else if (r.state === 'asked') say('aangevraagd');
+    else if (r.skipped) { say('overgeslagen'); row.append(rabbitButton('Toch wel', cmd('unskip'))); }
+    else if (r.queued) { say('start vanzelf'); row.append(rabbitButton('Annuleer', cmd('unqueue'))); }
+    else if (r.stuck) { say('geen antwoord'); row.append(rabbitButton('Opnieuw', cmd('start'), 'go')); }
+    else if (r.auto) { say('start vanzelf'); if (r.place > 1) row.append(rabbitButton('Eerst', cmd('start'))); row.append(rabbitButton('Sla over', cmd('skip'))); }
+    else row.append(r.ready ? rabbitButton('Start review', cmd('start'), 'go') : rabbitButton('Start zodra het kan', cmd('start')));
+    card.append(row);
+  }
+  if (!rows.length) card.append(elx('p', 'rb-note', 'Geen PR wacht op CodeRabbit.'));
+  const last = d.events.at(-1);
+  if (last) card.append(elx('p', 'rb-note', `${rabbitHm(last.at)} ${last.repo} #${last.number}: ${last.text}`));
+  if (on('rabbitNotify') && !notifyActive()) {
+    const p = elx('p', 'rb-note', 'Je krijgt nu geen melding als er een review vrijkomt. '), b = elx('button', 'rb-btn', 'Zet meldingen aan');
+    b.type = 'button'; b.dataset.rb = 'notify|'; b.addEventListener('click', async () => { await setNotify(true); renderPrPanel(); });
+    p.append(b); card.append(p);
+  }
+  return card;
+}
+function tickRabbit() { // aftellen zonder het paneel opnieuw op te bouwen
+  for (const b of prPanelEl.querySelectorAll('[data-until]')) {
+    const s = Math.max(0, Math.round((Number(b.dataset.until) - Date.now()) / 1000)), p = (n) => String(n).padStart(2, '0');
+    b.textContent = s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`;
+  }
+}
+setInterval(tickRabbit, 1000);
+
+async function rabbitDo(cmd) {
+  if (rabbitBusy) return;
+  const pr = cmd.url && (openPrList() || []).find((p) => p.url === cmd.url), name = pr ? `${pr.repo} #${pr.number}` : 'deze PR';
+  const redraw = () => { drawPrBoard(); if (prPanelFor === 'board') renderPrPanel(); };
+  if (DEMO) { demoRabbitDo(cmd); toast('Demo: er gaat niets naar GitHub.'); return redraw(); }
+  rabbitBusy = cmd.url || cmd.action; redraw();
+  try {
+    const r = await (await fetch('/api/coderabbit', { method: 'POST', headers: { 'x-pixelkantoor': '1', 'content-type': 'application/json' }, body: JSON.stringify(cmd) })).json();
+    if (r.rabbit && dayData) dayData.rabbit = r.rabbit;
+    if (!r.ok) toast(`${name}: ${r.error || 'dat lukte niet'}.`, true);
+    else if (r.started) toast(`Review aangevraagd op ${name}.`);
+    else if (r.already) toast(r.already === 'reviewed' ? `${name} is al gereviewd.` : `CodeRabbit is al bezig met ${name}.`);
+    else if (r.queued) toast(`${name} staat klaar en start vanzelf${r.freeAt ? `, ${rabbitIn(r.freeAt)}` : ''}.`);
+    else if (cmd.action === 'auto') toast(cmd.on ? 'Automatisch starten staat aan.' : 'Automatisch starten staat uit.');
+    else if (cmd.action === 'off') toast('CodeRabbit start niets meer vanzelf.');
+  } catch { toast('De server reageert niet.', true); }
+  rabbitBusy = null; redraw();
+}
+function demoRabbitDo({ action, url, on: want }) {
+  const d = demoRabbit(), r = d.prs[url];
+  if (action === 'auto') { d.auto = want; for (const x of Object.values(d.prs)) x.auto = want && x.waits && !x.skipped; }
+  if (action === 'start') { if (r.ready) Object.assign(r, { state: 'asked', waits: false, place: null }); else Object.assign(r, { queued: true, skipped: false, place: 0.5 }); }
+  if (action === 'unqueue') r.queued = false;
+  if (action === 'skip') Object.assign(r, { skipped: true, auto: false, place: null });
+  if (action === 'unskip') Object.assign(r, { skipped: false, auto: d.auto, place: 9 });
+}
+// zet je het onderdeel uit, dan mag de server ook niets meer vanzelf plaatsen
+function rabbitOffCheck() {
+  const d = !DEMO && dayData?.rabbit;
+  if (d && !(on('rabbit') && on('prBoard')) && (d.auto || Object.values(d.prs).some((r) => r.queued))) rabbitDo({ action: 'off' });
+}
+
+// meldingen: een review is vrij (klik = starten), vanzelf gestart, of CodeRabbit zwijgt
+function syncRabbit() {
+  const events = !DEMO && dayData?.rabbit?.events;
+  if (!events?.length) return;
+  let seen = 0; try { seen = Number(localStorage.getItem('pk3d-rabbit-seen')) || 0; } catch {}
+  const top = events.at(-1).id;
+  if (top === seen) return;
+  try { localStorage.setItem('pk3d-rabbit-seen', top); } catch {}
+  if (!rabbitData() || !on('rabbitNotify') || !notifyActive()) return;
+  for (const e of events) {
+    if ((e.id <= seen && seen <= top) || Date.now() - e.at > 10 * 60e3 || !['free', 'started', 'stuck'].includes(e.kind)) continue;
+    const name = `${e.repo} #${e.number}`, free = e.kind === 'free';
+    const n = new Notification(free ? 'CodeRabbit heeft een review vrij' : e.kind === 'started' ? `Review gestart: ${name}` : `CodeRabbit antwoordt niet: ${name}`,
+      { body: free ? `Klik om de review van ${name} te starten.\n${e.title}` : e.title, tag: 'pk-rabbit-' + (free ? 'free' : e.url), requireInteraction: free });
+    n.onclick = () => { n.close(); if (free) { window.focus(); rabbitDo({ action: 'start', url: e.url }); } else window.open(e.url, '_blank', 'noopener'); };
+  }
+}
+
+// het konijn op de lijst: slaapt zolang hij op de limiet zit, springt als er een review vrij is, knikt als hij leest
+let rabbitPet = null;
+function buildRabbit(parent) {
+  const g = new THREE.Group(); parent.add(g);
+  const white = '#f4f1ea', pink = '#ff9fb0', top = PRB.center.y + PRB.h / 2 + 0.05;
+  box(parent, 0.2, 0.03, 0.34, '#5a3a22', 0.1, top + 0.015, PRB.center.z, { cast: false });
+  g.position.set(0.11, top + 0.03, PRB.center.z); g.rotation.y = Math.PI / 2; g.scale.setScalar(1.25);
+  box(g, 0.16, 0.13, 0.12, white, 0, 0.065, -0.01); box(g, 0.05, 0.03, 0.05, white, -0.05, 0.015, 0.06); box(g, 0.05, 0.03, 0.05, white, 0.05, 0.015, 0.06);
+  const head = new THREE.Group(); head.position.set(0, 0.13, 0.02); g.add(head);
+  box(head, 0.13, 0.11, 0.11, white, 0, 0.055, 0); box(head, 0.03, 0.02, 0.01, pink, 0, 0.045, 0.058, { cast: false });
+  const eyes = [-0.035, 0.035].map((x) => box(head, 0.02, 0.026, 0.01, '#22223a', x, 0.075, 0.057, { cast: false }));
+  const ears = [-1, 1].map((s) => { const e = new THREE.Group(); e.position.set(s * 0.035, 0.11, 0); head.add(e); box(e, 0.035, 0.13, 0.03, white, 0, 0.065, 0); box(e, 0.016, 0.09, 0.01, pink, 0, 0.065, 0.016, { cast: false }); return e; });
+  const lamp = glow('#000', 1.4); box(g, 0.06, 0.05, 0.04, '#000', 0, 0.03, 0.085, { material: lamp, cast: false }); // wortel: licht op
+  g.traverse((m) => { if (m.isMesh) { m.userData.pick = { kind: 'rabbit' }; wallPickables.push(m); } });
+  rabbitPet = { g, head, eyes, ears, lamp, y: g.position.y, mood: '', at: 0 };
+}
+function updateRabbit() {
+  const p = rabbitPet, t = performance.now() / 1000;
+  if (!p) return;
+  if (t - p.at > 1) { p.at = t; p.mood = rabbitMain()?.mood || 'off'; p.lamp.emissive.set({ free: '#3ddc5a', work: '#ff8a1f', wait: '#5a2c08' }[p.mood] || '#7a3c0a'); }
+  p.g.visible = p.mood !== 'off';
+  const sleep = p.mood === 'wait', move = !reduceMotion;
+  p.g.position.y = p.y + (p.mood === 'free' && move ? Math.abs(Math.sin(t * 5)) * 0.09 : 0);
+  p.head.position.y = sleep ? 0.1 : 0.13; p.head.rotation.x = p.mood === 'work' && move ? 0.18 + Math.sin(t * 6) * 0.12 : sleep ? 0.25 : 0;
+  for (const e of p.eyes) e.scale.y = sleep ? 0.2 : 1;
+  p.ears.forEach((e, i) => { e.rotation.x = sleep ? -1.9 : 0; e.rotation.z = (i ? -1 : 1) * (sleep ? 0.25 : 0.1 + (p.mood === 'free' && move ? Math.sin(t * 10) * 0.12 : 0)); });
 }
 
 // ---------- niet-gecommitte wijzigingen: bakje met briefjes en een waarschuwingslampje ----------
@@ -5048,6 +5265,8 @@ const SETTINGS_SPEC = [
     ['cat', 'De kat'],
     ['prBoard', 'PR-bord aan de muur', "al je open PR's als plakbriefjes, ook zonder sessie"],
     ['prBoardNotify', 'Melding als een PR klaar is of actie nodig heeft', 'alleen als Meldingen (bij Weergave) ook aan staat', null, 'prBoard'],
+    ['rabbit', 'CodeRabbit op het PR-bord', 'wanneer er weer een review vrij is, met een wachtrij; uit = ook niets automatisch starten', null, 'prBoard'],
+    ['rabbitNotify', 'Melding als CodeRabbit een review vrij heeft', 'klik op de melding start de review; alleen als Meldingen ook aan staat', null, 'rabbit'],
     ['graylogTv', 'Graylog op de tv', 'dashboard uit data/graylog.json, elke minuut ververst'],
     ['graylogAlarm', 'Tv knippert rood bij een alarm', 'bijvoorbeeld geen calls of veel fouten; de grenzen staan in graylog.mjs', null, 'graylogTv'],
     ['graylogPanic', 'Iemand raakt in paniek van het rode licht', 'een collega met pauze rent met zijn handen omhoog om de salontafel', null, 'graylogAlarm'],
@@ -5079,7 +5298,8 @@ function applySettingEffects(k) {
   if (k === 'plants') updatePlants();
   if (k === 'graylogTv') loadGraylog();
   if (k === 'graylogAlarm') drawGraylog();
-  if (k === 'prBoard' || k === 'prComments') { drawPrBoard(); if (prPanelFor === 'board') renderPrPanel(); }
+  if (k === 'prBoard' || k === 'rabbit') rabbitOffCheck();
+  if (k === 'prBoard' || k === 'prComments' || k === 'rabbit' || k === 'rabbitNotify') { drawPrBoard(); if (prPanelFor === 'board') renderPrPanel(); }
   if (k === 'roomba' && !on('roomba')) { // rommel en geknoei meteen weg
     for (const l of litter) scene.remove(l); litter.length = 0;
     for (const sp of spills) scene.remove(sp.g); spills.length = 0;

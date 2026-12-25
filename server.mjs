@@ -1,6 +1,7 @@
 // Pixelkantoor: toont je lopende Claude Code-sessies als poppetjes aan een bureau.
 // Leest alleen ~/.claude/sessions/*.json, de transcripts, .git/HEAD, `gh pr view` en (bij een lang
 // openstaande Bash/PowerShell) de procestabel. Schrijft alleen in zijn eigen map data/ (dagboek).
+// Eén uitzondering, alleen als jij erom vraagt: '@coderabbitai review' als opmerking op je eigen PR (coderabbit.mjs).
 // Een klik op een bureau brengt het terminalvenster van die sessie naar voren (zie platform.mjs).
 // Start: node server.mjs  →  http://localhost:4777
 import http from 'node:http';
@@ -10,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { graylogTv } from './graylog.mjs';
+import { codeRabbit, parseRabbit, isAsk, COMMAND } from './coderabbit.mjs';
 import { listProcesses, focusWindow, openNewSession } from './platform.mjs';
 
 // Schone omgeving: is de server gestart vanuit een Claude Code-sessie, dan erft hij o.a. NO_COLOR=1
@@ -225,25 +227,33 @@ function gitWork(cwd) {
 // coderegel) de draad is niet opgelost. Algemene opmerkingen en reviewsamenvattingen van bots tellen niet mee
 // (CodeRabbit-samenvattingen); hun opmerkingen op coderegels wel, want daar moet meestal iets mee.
 const COMMENTS_Q = `query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,name:$r){pullRequest(number:$n){
-  commits(last:1){nodes{commit{committedDate}}}
+  headRefOid commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){nodes{
+    ... on CheckRun{name status conclusion title summary startedAt completedAt} ... on StatusContext{context state description createdAt}}}}}}}
   reviewThreads(first:100){nodes{isResolved path comments(last:20){nodes{author{login __typename} createdAt body url}}}}
-  comments(last:60){nodes{author{login __typename} createdAt body url}}
-  reviews(last:60){nodes{author{login __typename} state body submittedAt url comments(first:1){totalCount}}}}}}`;
+  firstComments:comments(first:10){nodes{author{login __typename} createdAt lastEditedAt body url}}
+  comments(last:60){nodes{author{login __typename} createdAt lastEditedAt body url}}
+  reviews(last:60){nodes{author{login __typename} state body submittedAt url commit{oid} comments(first:1){totalCount}}}}}}`;
 const commentCache = new Map();
 function prComments(url, maxAge = 60000) { // het PR-bord vraagt alle open PR's: die mogen wat ouder zijn
-  const m = String(url).match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
-  if (!m) return null;
+  if (!PR_URL.test(url)) return null;
+  const c = commentCache.get(url);
+  if (!c?.loading && Date.now() - (c?.at || 0) > maxAge) loadComments(url).catch(() => {}); // mislukt: vorige stand houden
+  return commentCache.get(url).data;
+}
+const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/;
+function loadComments(url) { // promise met de verse stand: { data: onbeantwoorde opmerkingen, rabbit: wat CodeRabbit schreef }
   let c = commentCache.get(url);
-  if (!c) { c = { at: 0, data: null, loading: false }; commentCache.set(url, c); }
-  if (!c.loading && Date.now() - c.at > maxAge) {
-    c.loading = true;
-    ghRun(['api', 'graphql', '-F', `o=${m[1]}`, '-F', `r=${m[2]}`, '-F', `n=${m[3]}`, '-f', `query=${COMMENTS_Q}`], HERE, (err, out) => {
-      c.loading = false; c.at = Date.now();
-      if (err) return; // vorige stand houden
-      try { c.data = unhandledOf(JSON.parse(out).data); } catch {}
+  if (!c) { c = { at: 0, data: null, rabbit: undefined, loading: null }; commentCache.set(url, c); }
+  if (c.loading) return c.loading;
+  const [, o, r, n] = url.match(PR_URL);
+  c.loading = new Promise((resolve, reject) => {
+    ghRun(['api', 'graphql', '-F', `o=${o}`, '-F', `r=${r}`, '-F', `n=${n}`, '-f', `query=${COMMENTS_Q}`], HERE, (err, out) => {
+      c.loading = null; c.at = Date.now();
+      if (err) return reject(err);
+      try { const { data } = JSON.parse(out); c.data = unhandledOf(data); c.rabbit = parseRabbit(data); resolve(c); } catch (e) { reject(e); }
     });
-  }
-  return c.data;
+  });
+  return c.loading;
 }
 // korte, leesbare samenvatting van een opmerking; bij CodeRabbit de vetgedrukte titel met de ernst ervoor
 function snippet(body) {
@@ -260,8 +270,8 @@ function unhandledOf(data) {
   const lastCommit = Date.parse(pr.commits.nodes[0]?.commit.committedDate) || 0;
   const bot = (a) => !a || a.__typename === 'Bot' || /\[bot\]$/.test(a.login || '');
   const threadComments = pr.reviewThreads.nodes.flatMap((t) => t.comments.nodes);
-  // wanneer reageerde jij (opmerking, review of reactie in een draad)
-  const mine = [...pr.comments.nodes, ...threadComments].filter((x) => x.author?.login === me).map((x) => Date.parse(x.createdAt))
+  // wanneer reageerde jij (opmerking, review of reactie in een draad); om een nieuwe review vragen is geen reactie
+  const mine = [...pr.comments.nodes, ...threadComments].filter((x) => x.author?.login === me && !isAsk(x.body)).map((x) => Date.parse(x.createdAt))
     .concat(pr.reviews.nodes.filter((r) => r.author?.login === me).map((r) => Date.parse(r.submittedAt)));
   const handled = (at) => at <= lastCommit || mine.some((t) => t > at);
   const items = [];
@@ -586,7 +596,7 @@ function dayReport() {
   for (const s of byId.values()) s.tokens = sessionTokens(s.id);
   const commits = commitsToday();
   return { day: currentDay, now, sessions: [...byId.values()], totals, tokens: tokenTotals(), window: tokenWindow(), limits: planLimits(),
-    fish: weekFish(), commits: { count: commits.length, last: commits.slice(-5) }, openPrs: myOpenPrs() };
+    fish: weekFish(), commits: { count: commits.length, last: commits.slice(-5) }, openPrs: myOpenPrs(), rabbit: rabbit.status() };
 }
 // Je echte plan-limieten: de statusregel (statusline.mjs) schrijft ze naar data/limits.json.
 function planLimits() {
@@ -676,6 +686,36 @@ function myOpenPrs() {
   }
   if (!openPrCache.list) return null;
   return { at: openPrCache.at, list: openPrCache.list.map((p) => ({ ...p, unhandled: prComments(p.url, 3 * 60 * 1000) })), gone: openPrCache.gone };
+}
+// ---------- CodeRabbit: wanneer is er weer een review vrij, en die dan starten (zie coderabbit.mjs) ----------
+const RABBIT_DRY = process.env.RABBIT_DRY === '1'; // testen: niets op GitHub plaatsen, alleen melden in de console
+const rabbit = codeRabbit({
+  file: path.join(DATA, 'coderabbit.json'),
+  list: () => myOpenPrs()?.list.map((p) => ({ url: p.url, owner: p.url.match(PR_URL)?.[1] || '', repo: p.repo, number: p.number, title: p.title, draft: p.draft, facts: commentCache.get(p.url)?.rabbit })),
+  refresh: async (url, maxAge) => {
+    const c = commentCache.get(url);
+    if (c && Date.now() - c.at < maxAge) return c.rabbit;
+    if (c?.loading) await c.loading.catch(() => {}); // die vraag was al onderweg en kan net te oud zijn
+    return (await loadComments(url)).rabbit;
+  },
+  post: (url) => new Promise((resolve, reject) => {
+    const [, o, r, n] = url.match(PR_URL);
+    if (RABBIT_DRY) { console.log(`[droog] zou '${COMMAND}' plaatsen op ${o}/${r}#${n}`); return resolve(); }
+    ghRun(['api', '--method', 'POST', `repos/${o}/${r}/issues/${n}/comments`, '-f', `body=${COMMAND}`], HERE, (err) => (err ? reject(err) : resolve()));
+  }),
+});
+// Automatisch starten en de wachtrij lopen door als de pagina dicht is; anders alleen zolang er iemand kijkt.
+let daySeenAt = 0;
+setInterval(() => { if (rabbit.busy() || Date.now() - daySeenAt < 3 * 60 * 1000) rabbit.tick().catch(() => {}); }, 15 * 1000);
+function rabbitAction(req, res) {
+  const reply = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); };
+  if (req.headers['x-pixelkantoor'] !== '1') return reply(403, { ok: false, error: 'geweigerd' });
+  let body = '';
+  req.on('data', (c) => { if (body.length < 4000) body += c; });
+  req.on('end', async () => {
+    let cmd; try { cmd = JSON.parse(body); } catch { return reply(400, { ok: false, error: 'ongeldige vraag' }); }
+    try { reply(200, { ...(await rabbit.act(cmd || {})), rabbit: rabbit.status() }); } catch { reply(500, { ok: false, error: 'dat lukte niet' }); }
+  });
 }
 let commitCache = { at: 0, loading: false, list: [], n: 0 };
 function commitsToday() { // jouw commits van vandaag (op auteursdatum, dus een rebase telt niet opnieuw)
@@ -961,7 +1001,10 @@ http.createServer((req, res) => {
   } else if (req.url === '/report' || req.url.startsWith('/report?')) {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(reportHtml());
+  } else if (req.method === 'POST' && req.url === '/api/coderabbit') {
+    rabbitAction(req, res);
   } else if (req.url.startsWith('/api/day')) {
+    daySeenAt = Date.now();
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
     res.end(JSON.stringify(dayReport()));
   } else if (req.url.startsWith('/api/graylog')) {

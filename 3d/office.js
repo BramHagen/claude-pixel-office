@@ -76,7 +76,7 @@ const SETTING_DEFAULTS = {
   labels: true, talk: true, xmas: 'auto', xmasHats: true, holidays: true, snacks: true,
   lamp: true, ring: true, holo: true, prLight: true, prComments: true, papers: true, tray: true, trayWarn: true, phone: true, rack: true, deskMug: true, sparks: true,
   hats: true, badges: true, interns: true, waitRank: true, stuck: true, urgent: true, celebrate: true, doze: true,
-  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, rabbit: true, rabbitNotify: true, graylogTv: true, graylogAlarm: true, graylogPanic: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
+  help: true, pong: true, pool: true, darts: true, pizza: true, planes: true, dice: true, aquarium: true, commitTree: true, prBoard: true, prBoardNotify: true, rabbit: true, rabbitNotify: true, slack: true, slackNotify: false, graylogTv: true, graylogAlarm: true, graylogPanic: true, drill: true, plants: true, spills: true, cat: true, roomba: true,
 };
 let settings = (() => {
   let s = null;
@@ -1812,6 +1812,7 @@ function showCard(target, mx, my) {
     if (n) { const a = prAgent(n.pr.url); simple.prBoard = [`${n.pr.repo} #${n.pr.number}`, `${n.pr.title} · ${prReason(n.pr)}`, `${a ? `Sessie: ${shortName(a.session.name)}` : 'Geen sessie bezig'} · klik om in te zoomen`]; }
     else { const c = list && prColumns(list); simple.prBoard = ['PR-bord', list ? `${list.length} open PR${list.length === 1 ? '' : "'s"} · ${c.act.length} actie nodig · ${c.ready.length} klaar` : "PR's ophalen…", 'Klik om in te zoomen']; }
   }
+  if (target.kind === 'slack') simple.slack = ['Slack', slackLine(), 'Klik voor de lijst'];
   if (target.kind === 'rabbit') {
     const m = rabbitMain();
     simple.rabbit = ['CodeRabbit', m ? `${rabbitAccText(m.acc)}${m.waiting ? ` · ${m.waiting} PR${m.waiting === 1 ? ' wacht' : "'s wachten"}` : ''}${m.auto ? ' · start automatisch' : ''}` : '', 'Klik voor de wachtrij'];
@@ -1929,6 +1930,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (!downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 5 || e.button !== 0) return;
   const target = pickAt(e.clientX, e.clientY);
   if (target?.kind !== 'pr' && focus?.kind !== 'prBoard') closePrPanel();
+  if (target?.kind !== 'slack') closeSlackPanel();
   if (focus) {
     if (focus.kind === 'graylog' && target?.kind === 'graylog' && !focus.anim) { if (/^https?:/.test(graylogData?.url || '')) window.open(graylogData.url, '_blank', 'noopener'); return; }
     if (focus.kind === 'prBoard' && target?.kind === 'rabbit') return;
@@ -1941,6 +1943,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (WALL_ITEMS[target.kind]) return enterFocus(target.kind);
   if (target.kind === 'cat') { catMeow = 2.2; return; }
   if (target.kind === 'rabbit') return enterFocus('prBoard');
+  if (target.kind === 'slack') return openSlackPanel();
   if (target.kind === 'pr') { const id = desks[target.index]?.occupant; return openPr(id && agents.get(id)); }
   if (target.kind === 'agent') {
     // pauze: meelopen; aan het werk of wachtend: meekijken op het scherm
@@ -2141,7 +2144,7 @@ function renderDayTimeline() {
   sum.textContent = waited > 60000 ? `Agents wachtten vandaag samen ${ago(waited)} op je.` : 'Vandaag heeft nog niemand lang op je gewacht.';
 }
 setInterval(updateFocusInfo, 1000);
-addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ((prPanelFor !== 'board' && closePrPanel()) || closeSettings()) return; exitFocus(); } });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (closeSlackPanel() || (prPanelFor !== 'board' && closePrPanel()) || closeSettings()) return; exitFocus(); } });
 document.getElementById('btn-back').addEventListener('click', exitFocus);
 document.getElementById('btn-pr').addEventListener('click', () => openPr(focus?.agentId && agents.get(focus.agentId)));
 document.getElementById('btn-terminal').addEventListener('click', () => {
@@ -2423,6 +2426,7 @@ function draw() {
     }
   }
   drawCatBubble(cam, vdt);
+  drawPigeonBubble(cam);
   // de bureautelefoon rinkelt als iemand al 5 minuten op je wacht
   for (const d of desks) {
     let el = ringBubbles.get(d.index);
@@ -5122,6 +5126,185 @@ setInterval(loadGraylog, 10000);
 setInterval(() => { if (tvAlarms().length) { tvFlash = !tvFlash; drawGraylog(); } }, 600); // rustig knipperen, minder dan één keer per seconde
 setTimeout(loadGraylog, 500);
 
+// ---------- Slack: een postduif op de vensterbank brengt je ongelezen directe berichten ----------
+// De server vraagt Slack hoeveel er per chat ongelezen is (slack.mjs). Hier komt alleen van wie, hoeveel en wanneer, nooit de tekst.
+// Gelezen in Slack? Dan vliegt de duif weer weg.
+const SILL = new THREE.Vector3(6.45, 1.05, 0.16); // op de vensterbank van het rechterraam
+const SLACK_TEST = qs.get('slack'); // ?demo&slack=leeg, setup, fout of nieuw (na 6 s een bericht, na 14 s nog twee, na 24 s alles gelezen)
+const slackSince = Date.now(), slackSeen = new Map(); // meldingen alleen voor wat er binnenkomt terwijl de pagina open is
+let slackData = null, slackPanelKey = '';
+function demoSlack() {
+  const chat = (id, name, count, at, bot = false) => ({ id, name, count, at, bot, url: 'https://slack.com/' }), t = performance.now() - demoT0, now = Date.now();
+  if (SLACK_TEST === 'setup') return { ok: false, setup: true, unread: [] };
+  if (SLACK_TEST === 'fout') return { ok: false, error: 'Slack weigert het token', unread: [] };
+  let unread = [chat('D1', 'Sanne', 2, slackSince - 4 * 60e3), chat('D2', 'Agenda-app', 1, slackSince - 52 * 60e3, true)];
+  if (SLACK_TEST === 'leeg') unread = [];
+  if (SLACK_TEST === 'nieuw') unread = t < 6000 || t > 24000 ? [] : t < 14000 ? [chat('D1', 'Sanne', 1, now)] : [chat('D3', 'Joris', 2, now), chat('D1', 'Sanne', 1, now - 8000)];
+  return { ok: true, unread, checked: 12, total: 12 };
+}
+const slackUnreadList = () => (on('slack') && slackData?.unread) || [];
+const slackTotal = () => slackUnreadList().reduce((n, u) => n + u.count, 0);
+const slackName = (u) => u.name || 'Iemand';
+const slackCount = (n) => `${n} ongelezen bericht${n === 1 ? '' : 'en'}`;
+async function loadSlack() {
+  if (!on('slack')) return;
+  if (DEMO) slackData = demoSlack();
+  else try {
+    const r = await fetch('/api/slack', { cache: 'no-store', headers: { 'x-pixelkantoor': '1' } });
+    slackData = r.ok ? await r.json() : { unread: [], error: 'herstart de server van het kantoor' };
+  } catch { slackData = { unread: [], ...slackData, error: 'kantoorserver niet bereikbaar' }; }
+  slackNews();
+  renderSlackPanel();
+}
+function slackNews() {
+  for (const u of slackUnreadList()) {
+    const isNew = u.at > Math.max(slackSince, slackSeen.get(u.id) || 0);
+    slackSeen.set(u.id, Math.max(u.at || 0, slackSeen.get(u.id) || 0));
+    if (!isNew) continue;
+    if (pigeonPhase === 'sit') { pigeonHop = 1; pigeonCoo = 2.4; }
+    if (!on('slackNotify') || !notifyActive() || DEMO) continue;
+    const n = new Notification(`${slackName(u)} stuurde je een bericht`, { body: `${slackCount(u.count)} in Slack`, tag: 'pk-slack-' + u.id });
+    n.onclick = () => { window.open(u.url, '_blank', 'noopener'); n.close(); };
+  }
+}
+function slackLine() { // één regel voor het kaartje bij de muis
+  const list = slackUnreadList(), n = slackTotal();
+  if (n) return `${slackCount(n)} van ${list.slice(0, 3).map(slackName).join(', ')}${list.length > 3 ? ` en nog ${list.length - 3}` : ''}`;
+  if (!slackData) return 'Berichten ophalen…';
+  return slackData.setup ? 'Nog niet ingesteld' : slackData.error ? `Lukt niet: ${slackData.error}` : slackData.ok ? 'Geen ongelezen berichten' : 'Berichten ophalen…';
+}
+
+const slackPanelEl = document.getElementById('slack-panel');
+function openSlackPanel() {
+  slackPanelKey = ''; slackPanelEl.hidden = false; slackPanelEl.scrollTop = 0;
+  renderSlackPanel();
+  slackPanelEl.querySelector('.pr-close').focus({ preventScroll: true });
+}
+function closeSlackPanel() {
+  if (slackPanelEl.hidden) return false;
+  slackPanelEl.hidden = true;
+  return true;
+}
+slackPanelEl.querySelector('.pr-close').addEventListener('click', closeSlackPanel);
+function renderSlackPanel() {
+  if (slackPanelEl.hidden) return;
+  const d = slackData || {}, list = slackUnreadList(), key = JSON.stringify([d, Math.floor(Date.now() / 60e3)]);
+  if (key === slackPanelKey) return; // niets veranderd: niet onder je muis opnieuw opbouwen
+  slackPanelKey = key;
+  const box = slackPanelEl.querySelector('.pr-list'), had = box.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+  slackPanelEl.querySelector('.pr-who').textContent = list.length ? `Slack: ${slackCount(slackTotal())}` : 'Slack';
+  box.textContent = '';
+  for (const u of list) {
+    const row = elx('a', 'pr-row'), head = elx('span', 'pr-head'), dot = elx('i'); row.href = u.url; row.target = '_blank'; row.rel = 'noopener'; row.dataset.id = u.id;
+    row.title = `Open de chat met ${slackName(u)} in Slack`; dot.style.background = '#e01e5a';
+    head.append(dot, elx('b', null, slackName(u)), elx('span', 'pr-state', `${u.count} nieuw`));
+    row.append(head, elx('span', 'pr-title', [u.bot && 'app', u.at && `laatste bericht ${ago(Math.max(0, Date.now() - u.at))} geleden`].filter(Boolean).join(' · ')));
+    box.append(row);
+  }
+  if (d.setup) box.append(elx('span', 'pr-title', 'Nog niet ingesteld. Maak een Slack-app met de rechten im:read en users:read en zet het token in data/slack.json. De stappen staan in README.md, onder Slack.'));
+  else if (d.error) box.append(elx('span', 'pr-ci bad', `Slack ophalen lukt niet: ${d.error}.`));
+  else if (!d.ok) box.append(elx('span', 'pr-ci', 'Berichten ophalen…'));
+  else if (!list.length) box.append(elx('span', 'pr-ci', 'Geen ongelezen berichten.'));
+  if (d.checked < d.total && !d.error) box.append(elx('span', 'pr-ci', `Nog aan het nakijken: ${d.checked} van ${d.total} chats.`));
+  if (had) [...box.querySelectorAll('[data-id]')].find((e) => e.dataset.id === had)?.focus({ preventScroll: true });
+}
+
+// de duif: weg → vliegt over de muur naar binnen → zit → vliegt weer weg
+let pigeon = null, pigeonPhase = 'away', pigeonT = 0, pigeonHop = 0, pigeonCoo = 0;
+const PIGEON_SIZE = 1.6, PIGEON_SIT = 1.55; // van opzij, met zijn snavel naar het postbakje
+const PIGEON_IN = new THREE.QuadraticBezierCurve3(new THREE.Vector3(SILL.x + 4.5, 5.2, -3), new THREE.Vector3(SILL.x + 1.4, 3.6, 2.4), SILL);
+const PIGEON_OUT = new THREE.QuadraticBezierCurve3(SILL, new THREE.Vector3(SILL.x - 0.6, 3.4, 2.6), new THREE.Vector3(SILL.x - 4.5, 5.6, -3));
+const pigeonBubble = Object.assign(document.createElement('div'), { className: 'bubble cat', hidden: true });
+document.getElementById('bubbles').appendChild(pigeonBubble);
+function envelope(parent) {
+  const g = new THREE.Group(); parent.add(g);
+  box(g, 0.2, 0.018, 0.13, '#f7f3e6', 0, 0, 0);
+  for (const s of [-1, 1]) box(g, 0.115, 0.003, 0.008, '#b9ae92', s * 0.048, 0.01, -0.03, { cast: false }).rotation.y = s * 0.55;
+  box(g, 0.034, 0.006, 0.034, '#4a154b', 0, 0.011, 0.004, { cast: false }); // lakzegel
+  return g;
+}
+function buildPigeon(parent) {
+  // het postbakje staat er altijd; zo kun je er ook op klikken als er niets is
+  const tray = new THREE.Group(); tray.position.set(SILL.x + 0.52, SILL.y, SILL.z - 0.04); parent.add(tray);
+  box(tray, 0.28, 0.014, 0.18, '#5a3a22', 0, 0.007, 0);
+  for (const x of [-0.135, 0.135]) box(tray, 0.014, 0.045, 0.18, '#6b4423', x, 0.022, 0, { cast: false });
+  box(tray, 0.28, 0.03, 0.012, '#6b4423', 0, 0.015, 0.088, { cast: false });
+  const lamp = glow('#000', 1.6); box(tray, 0.05, 0.022, 0.012, '#000', 0, 0.016, 0.098, { material: lamp, cast: false }); // rood: Slack ophalen lukt niet
+  const pile = Array.from({ length: 6 }, (_, i) => { const e = envelope(tray); e.position.set(((i * 7) % 3 - 1) * 0.012, 0.026 + i * 0.021, ((i * 5) % 3 - 1) * 0.008); e.rotation.y = ((i * 3) % 5 - 2) * 0.07; return e; });
+  const hit = box(tray, 1.1, 0.6, 0.3, '#000', -0.34, 0.3, 0.02, { material: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), cast: false, receive: false }); // ruim klikvlak
+  hit.userData.pick = { kind: 'slack' }; wallPickables.push(hit);
+
+  const g = new THREE.Group(); g.scale.setScalar(PIGEON_SIZE); parent.add(g);
+  const body = new THREE.Group(); body.position.y = 0.06; g.add(body);
+  box(body, 0.14, 0.12, 0.2, '#98a2b5', 0, 0.06, 0); box(body, 0.12, 0.09, 0.05, '#8a78ab', 0, 0.075, 0.115);
+  const tail = box(body, 0.1, 0.025, 0.14, '#525a6b', 0, 0.075, -0.15); tail.rotation.x = 0.25;
+  for (const s of [-1, 1]) { box(g, 0.016, 0.06, 0.016, '#e0705a', s * 0.035, 0.03, 0.01, { cast: false }); box(g, 0.03, 0.008, 0.045, '#e0705a', s * 0.035, 0.004, 0.02, { cast: false }); }
+  const head = new THREE.Group(); head.position.set(0, 0.12, 0.1); body.add(head);
+  box(head, 0.075, 0.07, 0.07, '#4f9a86', 0, 0.02, 0); box(head, 0.09, 0.085, 0.09, '#76819a', 0, 0.09, 0.01);
+  box(head, 0.024, 0.022, 0.05, '#e8a03c', 0, 0.08, 0.075, { cast: false });
+  for (const s of [-1, 1]) box(head, 0.008, 0.024, 0.024, '#ff8a1f', s * 0.047, 0.1, 0.025, { cast: false });
+  box(head, 0.1, 0.03, 0.095, '#2f4f8f', 0, 0.145, 0.005); box(head, 0.08, 0.01, 0.04, '#1d3260', 0, 0.134, 0.065, { cast: false }); box(head, 0.022, 0.018, 0.008, C.brass, 0, 0.147, 0.055, { cast: false }); // postbodepet
+  const mail = envelope(head); mail.position.set(0, 0.06, 0.13); mail.scale.setScalar(0.75); mail.rotation.x = 1.2;
+  const folded = [-1, 1].map((s) => { const w = new THREE.Group(); w.position.set(s * 0.078, 0.07, -0.02); body.add(w); box(w, 0.018, 0.085, 0.19, '#b4bccb', 0, 0, 0); box(w, 0.02, 0.05, 0.022, '#3f4656', 0, -0.012, -0.03, { cast: false }); box(w, 0.02, 0.05, 0.022, '#3f4656', 0, -0.012, -0.075, { cast: false }); return w; });
+  const wings = [-1, 1].map((s) => { const w = new THREE.Group(); w.position.set(s * 0.06, 0.11, 0); body.add(w); box(w, 0.24, 0.014, 0.15, '#b4bccb', s * 0.12, 0, 0); box(w, 0.07, 0.016, 0.13, '#3f4656', s * 0.245, 0, -0.01, { cast: false }); return w; });
+  pigeon = { g, body, head, mail, folded, wings, tray, lamp, pile, look: 0, lookAt: 0, peck: 0 };
+  if (pigeonPhase === 'sit') { g.position.copy(SILL); g.rotation.y = PIGEON_SIT; } // het kantoor is opnieuw gebouwd terwijl hij er al zat
+}
+function updatePigeon(dt, t) {
+  const p = pigeon;
+  if (!p) return;
+  const total = slackTotal(), enabled = on('slack');
+  if (!enabled) pigeonPhase = 'away';
+  else if (pigeonPhase === 'away' && total) { pigeonPhase = 'in'; pigeonT = 0; tvEvent(SILL, 7000); }
+  else if (pigeonPhase === 'sit' && !total) { pigeonPhase = 'out'; pigeonT = 0; }
+  if (pigeonPhase === 'in' || pigeonPhase === 'out') {
+    pigeonT = reduceMotion ? 1 : pigeonT + dt / (pigeonPhase === 'in' ? 2.6 : 2.2);
+    if (pigeonT >= 1) {
+      if (pigeonPhase === 'in') { pigeonPhase = 'sit'; pigeonCoo = 2.4; p.g.position.copy(SILL); } else pigeonPhase = 'away';
+    }
+  }
+  const flying = pigeonPhase === 'in' || pigeonPhase === 'out', sitting = pigeonPhase === 'sit';
+  p.tray.visible = enabled;
+  p.lamp.emissive.set(slackData?.error ? '#ff2a2a' : '#000');
+  p.g.visible = flying || sitting;
+  // de stapel: pas als hij geland is
+  const n = sitting ? total : 0;
+  p.pile.forEach((e, i) => { e.visible = i < n; });
+  pigeonCoo = Math.max(0, pigeonCoo - dt); pigeonHop = Math.max(0, pigeonHop - dt * 1.6);
+  if (!p.g.visible) return;
+
+  const flap = flying || (pigeonHop > 0 && !reduceMotion);
+  p.wings.forEach((w, i) => { w.visible = flap; w.rotation.z = (i ? 1 : -1) * Math.sin(t * 26) * 0.8; });
+  p.folded.forEach((w) => { w.visible = !flap; });
+  p.mail.visible = pigeonPhase === 'in';
+  if (flying) {
+    const curve = pigeonPhase === 'in' ? PIGEON_IN : PIGEON_OUT, k = easeInOut(Math.min(1, pigeonT)), d = curve.getTangent(Math.min(0.999, k));
+    curve.getPoint(k, p.g.position);
+    p.g.rotation.y = lerpAngle(p.g.rotation.y, pigeonPhase === 'in' && k > 0.9 ? PIGEON_SIT : Math.atan2(d.x, d.z), 1 - Math.exp(-dt * 10));
+    p.g.scale.setScalar(PIGEON_SIZE * Math.min(1, (pigeonPhase === 'in' ? k : 1 - k) * 8 + 0.01)); // ver weg wordt hij klein
+    p.body.rotation.x = pigeonPhase === 'in' ? 0.15 - k * 0.5 : -0.35; p.head.rotation.y = 0;
+    return;
+  }
+  p.g.scale.setScalar(PIGEON_SIZE); p.g.rotation.y = lerpAngle(p.g.rotation.y, PIGEON_SIT, 1 - Math.exp(-dt * 8));
+  p.g.position.y = SILL.y + (reduceMotion ? 0 : Math.sin(Math.PI * Math.min(1, pigeonHop)) * 0.14);
+  if (t > p.lookAt) { p.lookAt = t + rand(0.8, 2.8); p.look = pick([-0.9, -0.4, 0, 0.5, 0.9]); p.peck = !reduceMotion && Math.random() < 0.18 ? 1 : 0; }
+  p.peck = Math.max(0, p.peck - dt * 1.4);
+  p.head.rotation.y = reduceMotion ? 0 : lerpAngle(p.head.rotation.y, p.look, 1 - Math.exp(-dt * 18)); // duiven kijken met rukjes
+  p.body.rotation.x = Math.sin(Math.PI * p.peck) * 0.55;
+}
+function drawPigeonBubble(cam) { // boven zijn pet: hoeveel er ongelezen is, en even 'roekoe!' als er iets binnenkomt
+  const visible = pigeonPhase === 'sit' && on('slack') && (!focus || focus.kind === 'fp');
+  pigeonBubble.hidden = !visible;
+  if (!visible) return;
+  const coo = pigeonCoo > 0 && on('talk'), n = slackTotal(), text = coo ? 'roekoe!' : n > 99 ? '99+' : String(n);
+  if (pigeonBubble.textContent !== text) { pigeonBubble.textContent = text; pigeonBubble.classList.toggle('mail', !coo); }
+  const v = new THREE.Vector3(SILL.x + 0.1, SILL.y + 0.74, SILL.z).project(cam);
+  if (v.z > 1) { pigeonBubble.hidden = true; return; }
+  pigeonBubble.style.transform = `translate(${((v.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((-v.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%, -100%)`;
+}
+setInterval(loadSlack, DEMO ? 1000 : 10000);
+setTimeout(loadSlack, 500);
+
 // ---------- kapstok: wie is er vandaag naar huis ----------
 let coatGroup = null;
 function buildCoatRack(parent) {
@@ -5181,12 +5364,14 @@ function buildExtrasEnv2(parent) {
   buildTokenMeter(parent);
   buildPrBoard(parent);
   buildCoatRack(parent);
+  buildPigeon(parent);
   buildHolidays(parent);
   buildDie(parent);
   updatePlants();
 }
 function updateExtras2(dt, t) {
   updateFallers(dt);
+  updatePigeon(dt, t);
   maybeSpill(dt);
   updateRoomba(dt, t);
   updateDice(dt);
@@ -5267,6 +5452,8 @@ const SETTINGS_SPEC = [
     ['prBoardNotify', 'Melding als een PR klaar is of actie nodig heeft', 'alleen als Meldingen (bij Weergave) ook aan staat', null, 'prBoard'],
     ['rabbit', 'CodeRabbit op het PR-bord', 'wanneer er weer een review vrij is, met een wachtrij; uit = ook niets automatisch starten', null, 'prBoard'],
     ['rabbitNotify', 'Melding als CodeRabbit een review vrij heeft', 'klik op de melding start de review; alleen als Meldingen ook aan staat', null, 'rabbit'],
+    ['slack', 'Postduif met je Slack-berichten', 'landt op de vensterbank bij een ongelezen direct bericht; token in data/slack.json'],
+    ['slackNotify', 'Melding bij een nieuw Slack-bericht', 'standaard uit, want Slack meldt het zelf al; alleen als Meldingen ook aan staat', null, 'slack'],
     ['graylogTv', 'Graylog op de tv', 'dashboard uit data/graylog.json, elke minuut ververst'],
     ['graylogAlarm', 'Tv knippert rood bij een alarm', 'bijvoorbeeld geen calls of veel fouten; de grenzen staan in graylog.mjs', null, 'graylogTv'],
     ['graylogPanic', 'Iemand raakt in paniek van het rode licht', 'een collega met pauze rent met zijn handen omhoog om de salontafel', null, 'graylogAlarm'],
@@ -5297,6 +5484,7 @@ function applySettingEffects(k) {
   if (k === 'badges') for (const a of agents.values()) a.updateBadge();
   if (k === 'plants') updatePlants();
   if (k === 'graylogTv') loadGraylog();
+  if (k === 'slack') { loadSlack(); if (!on('slack')) closeSlackPanel(); }
   if (k === 'graylogAlarm') drawGraylog();
   if (k === 'prBoard' || k === 'rabbit') rabbitOffCheck();
   if (k === 'prBoard' || k === 'prComments' || k === 'rabbit' || k === 'rabbitNotify') { drawPrBoard(); if (prPanelFor === 'board') renderPrPanel(); }
@@ -5352,7 +5540,7 @@ function buildSettings() {
   body.append(sec);
   renderRepos();
   const foot = document.createElement('div'); foot.className = 'set-foot';
-  const reset = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Alles terug naar standaard', title: 'Zet alle schakelaars aan en de repo-keuzes op automatisch' });
+  const reset = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Alles terug naar standaard', title: 'Zet alle schakelaars terug op standaard en de repo-keuzes op automatisch' });
   reset.addEventListener('click', () => {
     if (!confirm('Alle instellingen terug naar standaard, ook de keuzes per repo?')) return;
     const seen = settings.seenRepos;
@@ -5489,6 +5677,7 @@ if (testParams.has('tv')) setTimeout(() => setTv(true), 1500);
 // ?prsnow: open meteen de PR-lijst van de sessie met de meeste PR's
 if (testParams.has('prsnow')) setTimeout(() => { const a = [...agents.values()].sort((x, y) => prsOf(y).length - prsOf(x).length)[0]; if (a && prsOf(a).length) openPrPanel(a); }, 3000);
 if (testParams.has('prboard')) setTimeout(() => enterFocus('prBoard'), 3000); // testschakelaar: meteen inzoomen op het PR-bord
+if (testParams.has('slackpanel')) setTimeout(openSlackPanel, 3000); // ?demo&slackpanel: de lijst met Slack-berichten meteen open
 // ?catnow=pet of ?catnow=play: de eerste pauzerende agent gaat meteen naar de kat
 // ?pizzanow: de bezorger komt meteen; ?planenow: iemand gooit meteen een vliegtuigje
 if (testParams.has('pizzanow')) setTimeout(() => orderPizza([...agents.values()][0]), 2500);

@@ -66,6 +66,7 @@ De statusregel toont de limieten onderaan je terminal en bewaart ze in `data/lim
 | CodeRabbit: wanneer is er een review vrij | `gh api graphql`: de berichten en de check van CodeRabbit op je open PR's |
 | Commitboom: je commits van vandaag | `git log --all --author=<jouw e-mail>` |
 | Limieten | `data/limits.json` (van de statusregel) |
+| Slack: ongelezen directe berichten | de Slack-API, met een token in `data/slack.json` (zie [Slack](#slack)) |
 | Graylog op de tv | de Graylog-API; zet de link van je dashboard en een token in `data/graylog.json`: `{ "dashboard": "https://…/dashboards/<id>", "token": "…" }`. Wanneer een cijfer rood knippert, staat bovenin `graylog.mjs` |
 
 Alles wat het kantoor zelf bijhoudt (een dagboek per dag, de repo's die het zag, je limieten) staat in `data/`. Die map gaat niet mee in git.
@@ -93,9 +94,36 @@ Het gebruikt alleen je inbegrepen reviews. Het vinkje "Run on-demand review" in 
 
 De regels staan in `coderabbit.mjs`. Testen: `node --test coderabbit.test.mjs`. Met `RABBIT_DRY=1` plaatst de server niets op GitHub.
 
+### Slack
+
+Heb je een ongelezen direct bericht in Slack, dan landt er een postduif op de vensterbank. Het rode getal erboven zegt hoeveel het er zijn. Klik op de duif om te zien van wie, en open van daaruit de chat. Heb je alles gelezen, dan vliegt hij weer weg.
+
+Instellen (eenmalig):
+
+1. Ga naar [api.slack.com/apps](https://api.slack.com/apps), kies **Create New App** en dan **From a manifest**. Kies je workspace en plak dit:
+
+   ```json
+   {
+     "display_information": { "name": "Pixelkantoor" },
+     "oauth_config": { "scopes": { "user": ["im:read", "users:read"] } }
+   }
+   ```
+
+2. Installeer de app in je workspace. Soms moet een beheerder dat eerst goedkeuren.
+3. Kopieer bij **OAuth & Permissions** het **User OAuth Token** (begint met `xoxp-`) en zet het in `data/slack.json`: `{ "token": "xoxp-…" }`. Herstarten hoeft niet.
+
+Goed om te weten:
+
+- **Alleen lezen.** De app ziet met wie je chats hebt, hoeveel er ongelezen is en hoe mensen heten. Versturen of als gelezen markeren kan hij niet.
+- **Geen berichttekst.** Slack stuurt de tekst van het laatste bericht wel mee, maar de server gooit die meteen weg. Het token blijft in de server.
+- **Alleen chats met één persoon of app.** Groepschats, kanalen en @-vermeldingen tellen niet mee.
+- **Eén keer per minuut**, en alleen als de pagina open is. Heb je heel veel chats, dan kan een bericht in een oude chat een paar minuten later opvallen, omdat Slack een limiet heeft op het aantal vragen.
+
+Testen: `node --test slack.test.mjs`.
+
 ### Testlinks
 
-Voor het uitproberen zonder echte sessies: `/3d/?demo`. Daarnaast onder meer `?pongnow`, `?poolnow`, `?dartsnow`, `?pizzanow`, `?planenow`, `?catnow=pet`, `?drill`, `?tv`, `?prboard&rabbit=free`, `?debug` en `?focus=aquarium`.
+Voor het uitproberen zonder echte sessies: `/3d/?demo`. Daarnaast onder meer `?pongnow`, `?poolnow`, `?dartsnow`, `?pizzanow`, `?planenow`, `?catnow=pet`, `?drill`, `?tv`, `?prboard&rabbit=free`, `?slack=nieuw`, `?slackpanel`, `?debug` en `?focus=aquarium`.
 
 ## Licentie
 

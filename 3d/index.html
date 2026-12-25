@@ -55,6 +55,7 @@
   .bubble.alert { background: var(--red); color: #fff; font-size: 16px; padding: 2px 9px; animation: hop .7s steps(2) infinite; }
   .bubble[hidden] { display: none; }
   .bubble.cat { font-size: 10px; padding: 2px 6px; opacity: .85; }
+  .bubble.mail { background: #e01e5a; color: #fff; font-size: 12px; opacity: 1; }
   .bubble.ring { font-size: 10px; padding: 2px 6px; background: var(--amber); animation: shake .15s steps(2) infinite; }
   @keyframes shake { 50% { translate: 2px 0; } }
   /* 'translate' i.p.v. 'transform', anders overschrijft het hupje de plek van de ballon */
@@ -312,6 +313,10 @@
   <div class="pr-top"><h3 class="pr-who"></h3><button type="button" class="pr-close" aria-label="Sluiten">Sluiten</button></div>
   <div class="pr-list"></div>
 </div>
+<div class="clock-panel pr-panel" id="slack-panel" role="dialog" aria-label="Slack-berichten" hidden>
+  <div class="pr-top"><h3 class="pr-who"></h3><button type="button" class="pr-close" aria-label="Sluiten">Sluiten</button></div>
+  <div class="pr-list"></div>
+</div>
 <div class="clock-panel" id="coat-panel" hidden>
   <h3 style="margin-top:0">Vandaag naar huis</h3>
   <div class="list" id="coat-list"></div>
@@ -355,6 +360,7 @@
     <li><b>Whiteboard</b>: wie typt, pauze heeft of wacht, plus de tokens van vandaag.</li>
     <li><b>PR-bord</b> (linkermuur, links van het whiteboard, tussen de posters): al je open PR's, in alle repo's en ook zonder sessie, als plakbriefjes in vier kolommen: concept, wacht (op CI of een review), actie nodig (CI rood, wijzigingen gevraagd, conflict of onbeantwoorde opmerkingen) en klaar (goedgekeurd, checks groen). Kleur = de repo. Punaise = shirtkleur van de sessie die eraan werkt, grijs = geen sessie. Rood streepje = CI rood of conflict, geel uitroepteken = onbeantwoorde opmerkingen. Een briefje dat langer dan 3 dagen open staat krult om en vergeelt. Gemerged: het briefje vliegt naar het aquarium. Klik om in te zoomen; klik dan op een briefje om de PR te openen.</li>
     <li><b>Konijn op het PR-bord</b>: CodeRabbit. Slaapt = je zit op de limiet, het bord telt af. Springt met een groen lichtje = er is een review vrij en een PR wacht erop. Knikt = hij is aan het reviewen. Klik erop voor de wachtrij; daar kun je reviews starten, klaarzetten of automatisch laten starten.</li>
+    <li><b>Postduif op de vensterbank</b>: je hebt ongelezen directe berichten in Slack. Het rode getal erboven zegt hoeveel. Klik erop om te zien van wie; heb je ze gelezen, dan vliegt hij weer weg. Een rood lampje op het postbakje: Slack ophalen lukt niet.</li>
     <li><b>Sessiemeter boven de klok</b>: je sessielimiet (5 uur) en weeklimiet, met resettijd. Groen tot 60%, daarna amber, vanaf 85% rood.</li>
     <li><b>Klok</b>: de tijd, je werkdag als tijdlijn, en wie sinds wanneer er is.</li>
     <li><b>Groen bord met beker</b>: de kantoorprijzen van vandaag.</li>

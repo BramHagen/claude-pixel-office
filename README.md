@@ -40,7 +40,7 @@ node server.mjs
 
 Open daarna `http://localhost:4777/3d/`.
 
-Op Windows kun je ook dubbelklikken op `start.vbs`. Die start de server onzichtbaar en opent de pagina. Geef `/3d/` mee als argument voor de 3D-versie (handig in een snelkoppeling). `stop.cmd` stopt de server weer.
+Op Windows kun je ook dubbelklikken op `start.vbs`. Die start de server onzichtbaar en opent de pagina in een eigen venster zonder tabbladen (Chrome of Edge). Geef `/3d/` mee als argument voor de 3D-versie (handig in een snelkoppeling). `stop.cmd` stopt de server weer.
 
 De server luistert alleen op `127.0.0.1`. Een andere poort kies je met de omgevingsvariabele `PORT`.
 
